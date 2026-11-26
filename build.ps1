@@ -112,6 +112,13 @@ try {
         if ($Packed -contains $f.Extension.ToLowerInvariant()) { $level = [System.IO.Compression.CompressionLevel]::NoCompression }
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "assets/$rel", $level) | Out-Null
     }
+    # Apps that ship with Glass Home (extras/*.apk, kept out of git): offered under Settings > Apps.
+    $Extras = Join-Path $Root 'extras'
+    if (Test-Path -LiteralPath $Extras) {
+        foreach ($f in Get-ChildItem -LiteralPath $Extras -Filter '*.apk' -File) {
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "assets/extras/$($f.Name)", [System.IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+        }
+    }
 } finally {
     $zip.Dispose()
 }

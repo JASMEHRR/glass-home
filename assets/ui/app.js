@@ -1253,7 +1253,18 @@
       var hide = pref('apps.hide', 'com.amazon.bueller.music,com.amazon.minitv.android.app,com.amazon.firetv.troubleshooting,me.efesser.flauncher,com.amazon.spiderpork,tv.dumbtv.home,com.amazon.gamehub,com.android.providers.downloads.ui,com.amazon.ftv.profilepicker,com.amazon.avod,com.amazon.ftv.screensaver,com.amazon.ssm,com.amazon.vizzini.ftvcds,com.amazon.cloud9,com.amazon.tahoe,com.amazon.firebat').split(',');
       var all = live.apps.slice();
       hide.forEach(function (h) { if (h && !all.some(function (a) { return a.id === h; })) all.push({ id: h, label: h }); });
-      return [{ lbl: 'ON THE DOCK' }].concat(all.slice(0, 12).map(function (app) {
+      // apps that ship with Glass Home (extras/ in the repo)
+      var extras = [];
+      try { extras = GH.bundled ? JSON.parse(GH.bundled()) : []; } catch (e) { extras = []; }
+      var NOTES = { 'app.earthrise.visualizer': 'Music visualizer: your Spotify song, lyrics and a spinning record' };
+      var more = extras.length ? [{ lbl: 'COMES WITH GLASS HOME' }].concat(extras.map(function (x) {
+        return { b: x.label, s: NOTES[x.id] || '', val: x.state === 'install' ? 'Install' : x.state === 'update' ? 'Update' : 'Open',
+          a: function () {
+            if (x.state === 'installed') { GH.launch(x.id); return; }
+            if (GH.installBundled(x.file)) toast('Confirm the install on the TV');
+          } };
+      })) : [];
+      return more.concat([{ lbl: 'ON THE DOCK' }]).concat(all.slice(0, 12).map(function (app) {
         var hidden = hide.indexOf(app.id) >= 0;
         return { b: app.label, val: hidden ? 'Hidden' : 'Shown', a: function () {
           var list = hide.filter(function (x) { return x && x !== app.id; });

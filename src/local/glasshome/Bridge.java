@@ -213,6 +213,65 @@ final class Bridge {
         d.draw(c);
     }
 
+    // ---- apps that ship with Glass Home (extras/*.apk, packed as assets/extras/) ----
+
+    /** Earthrise (and any later extras): JSON [{id, label, file, state: install|update|installed}]. */
+    @JavascriptInterface
+    public String bundled() {
+        JSONArray out = new JSONArray();
+        try {
+            String[] names = a.getAssets().list("extras");
+            for (String name : names == null ? new String[0] : names) {
+                if (!name.endsWith(".apk")) continue;
+                File f = extra(name);
+                android.content.pm.PackageInfo apk = a.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+                if (apk == null) continue;
+                apk.applicationInfo.sourceDir = f.getPath();
+                apk.applicationInfo.publicSourceDir = f.getPath();
+                String state = "install";
+                try {
+                    android.content.pm.PackageInfo have = a.getPackageManager().getPackageInfo(apk.packageName, 0);
+                    state = have.getLongVersionCode() < apk.getLongVersionCode() ? "update" : "installed";
+                } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+                    // not installed yet
+                }
+                out.put(new JSONObject().put("id", apk.packageName).put("file", name).put("state", state)
+                        .put("label", String.valueOf(apk.applicationInfo.loadLabel(a.getPackageManager()))));
+            }
+        } catch (IOException | JSONException | RuntimeException e) {
+            android.util.Log.w("GlassHome", "bundled apps: " + e);
+        }
+        return out.toString();
+    }
+
+    /** Installs one of them (Fire OS asks to confirm on the TV); the result arrives as UI.installed(...). */
+    @JavascriptInterface
+    public boolean installBundled(String name) {
+        if (name == null || !name.matches("[A-Za-z0-9._-]{1,60}\\.apk")) return false;
+        io.execute(() -> {
+            try {
+                ApkInstaller.install(a, extra(name), name);
+            } catch (IOException e) {
+                a.js("window.UI&&UI.installed(" + JSONObject.quote("Could not install: " + e.getMessage()) + ")");
+            }
+        });
+        return true;
+    }
+
+    /** The bundled APK copied out to a file (Android installs from files), refreshed when Glass Home updates. */
+    private File extra(String name) throws IOException {
+        File dir = new File(a.getCacheDir(), "extras");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no cache folder");
+        File f = new File(dir, name);
+        long built = new File(a.getApplicationInfo().sourceDir).lastModified();
+        if (f.isFile() && f.lastModified() >= built) return f;
+        try (java.io.InputStream in = a.getAssets().open("extras/" + name); FileOutputStream o = new FileOutputStream(f)) {
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+        }
+        return f;
+    }
+
     @JavascriptInterface
     public boolean launch(String pkg) {
         Intent i = launchIntent(a, pkg);
