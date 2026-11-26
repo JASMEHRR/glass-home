@@ -319,6 +319,30 @@ final class Bridge {
         a.sendBroadcast(new Intent(a, RemoteReceiver.class).putExtra(RemoteReceiver.KEY, k).putExtra(RemoteReceiver.TEXT, text == null ? "" : text));
     }
 
+    // ---- the TV's Wi-Fi, from the phone (WifiControl) ----
+
+    @JavascriptInterface
+    public String wifiStatus() {
+        return WifiControl.status(a);
+    }
+
+    /** Nearby networks; asks for the location permission on the TV the first time (Android requires it). */
+    @JavascriptInterface
+    public String wifiScan() {
+        if (a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            a.runOnUiThread(() -> a.requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 11));
+        }
+        return WifiControl.scan(a);
+    }
+
+    /** join: switch now; otherwise only remember it. hotspot: it is the phone's hotspot (named on the offline banner). */
+    @JavascriptInterface
+    public boolean wifiAdd(String ssid, String password, String identity, boolean join, boolean hotspot) {
+        boolean ok = WifiControl.add(a, ssid, password, identity, join);
+        if (ok && hotspot) store().set("hotspot.ssid", ssid);
+        return ok;
+    }
+
     /** The last word from the Samsung TV link (pairing, not found, ...), for the phone page. */
     @JavascriptInterface
     public String tvState() {

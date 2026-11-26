@@ -312,6 +312,25 @@ public final class PhoneService extends Service {
                         .toString().getBytes(StandardCharsets.UTF_8));
                 return;
             }
+            // The TV's Wi-Fi (WifiControl): status and nearby networks, then join or remember one.
+            if ("/api/wifi".equals(path)) {
+                String nets = WifiControl.scan(this);
+                boolean allowed = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                if (!allowed && "1".equals(q.get("ask"))) {
+                    startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra(MainActivity.ASK_WIFI, true));
+                }
+                send(out, 200, "application/json", new JSONObject().put("status", new JSONObject(WifiControl.status(this)))
+                        .put("networks", new org.json.JSONArray(nets)).put("allowed", allowed).toString().getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            if ("/api/wifi/join".equals(path) && "POST".equals(method)) {
+                String ssid = q.getOrDefault("ssid", "").trim(), mode = q.getOrDefault("mode", "join");
+                boolean ok = WifiControl.add(this, ssid, q.getOrDefault("password", ""), q.getOrDefault("identity", ""), !"remember".equals(mode));
+                if (ok && "1".equals(q.get("hotspot"))) Prefs.get(this).set("hotspot.ssid", ssid);
+                send(out, ok ? 200 : 400, "application/json", ("{\"ok\":" + ok + "}").getBytes(StandardCharsets.UTF_8));
+                return;
+            }
             if ("/api/tvstate".equals(path)) {
                 send(out, 200, "application/json", new JSONObject().put("state", Prefs.get(this).get(TvControl.STATE, ""))
                         .toString().getBytes(StandardCharsets.UTF_8));

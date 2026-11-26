@@ -300,3 +300,9 @@ canvas { will-change: transform; }
   background: rgba(16,18,26,.88); border: 1px solid rgba(255,255,255,.2); color: #fff; font: 600 20px 'Plus Jakarta Sans', system-ui, sans-serif;
   opacity: 0; transition: opacity .2s, transform .25s var(--ease-spring); pointer-events: none; white-space: nowrap; }
 .gtoast.show { opacity: 1; transform: translate(-50%, 0); }
+.gtoast.long { white-space: normal; max-width: 1400px; text-align: center; }
+/* no Wi-Fi: how to get the stick online without a remote (app.js netCheck) */
+.netbanner { position: absolute; left: 50%; top: 210px; transform: translateX(-50%); z-index: 3; max-width: 1200px; padding: 14px 28px;
+  border-radius: 22px; background: rgba(16,18,26,.82); border: 1px solid rgba(255,255,255,.22); color: #fff; text-align: center;
+  font: 600 22px/1.45 'Plus Jakarta Sans', system-ui, sans-serif; }
+.netbanner b { color: #7dd3fc; }

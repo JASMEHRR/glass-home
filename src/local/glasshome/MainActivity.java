@@ -100,10 +100,19 @@ public final class MainActivity extends Activity {
         PhoneService.start(this);
         heard(getIntent());
         dream(getIntent());
+        askWifi(getIntent());
     }
 
     /** Extra: a screen to open on arrival (Guard's hold-Home opens "command"). */
     static final String OPEN = "open";
+    /** Extra: ask for the location permission (Android's price for listing nearby Wi-Fi). */
+    static final String ASK_WIFI = "askWifi";
+
+    private void askWifi(Intent i) {
+        if (i == null || !i.getBooleanExtra(ASK_WIFI, false)) return;
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 11);
+    }
 
     private volatile String pendingHeard;
     private volatile boolean pendingDream;
@@ -224,6 +233,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent != null && intent.getBooleanExtra(ASK_WIFI, false)) { askWifi(intent); return; }
         if (intent != null && intent.hasExtra(PhoneService.HEARD)) heard(intent);
         else if (intent != null && "command".equals(intent.getStringExtra(OPEN))) js("window.UI&&(UI.home(),UI.go('command'))");
         else if (!dream(intent)) js("window.UI&&UI.home()");

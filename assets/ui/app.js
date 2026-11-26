@@ -877,6 +877,16 @@
     } else if (c.t === 'setting' && c.key === 'anilist.user' && /^[A-Za-z0-9_-]{0,40}$/.test(String(c.value || ''))) {
       setPref('anilist.user', String(c.value || ''));
       relayPushAll();
+    } else if (c.t === 'wifi' && c.op === 'scan') {
+      var wifiPush = function () {
+        var nets = [], st = {};
+        try { nets = JSON.parse(GH.wifiScan()); st = JSON.parse(GH.wifiStatus()); } catch (e) { nets = []; }
+        Relay.push({ wifi: { status: st, networks: nets, at: Date.now() } });
+      };
+      wifiPush(); setTimeout(wifiPush, 5000); // the fresh scan lands a few seconds later
+    } else if (c.t === 'wifi' && (c.op === 'join' || c.op === 'remember') && c.ssid) {
+      var ok = GH.wifiAdd(String(c.ssid).slice(0, 32), String(c.password || ''), String(c.identity || ''), c.op === 'join', !!c.hotspot);
+      Relay.push({ wifiResult: { ok: ok, ssid: String(c.ssid), op: c.op, at: Date.now() } });
     } else if (c.t === 'uninstall' && c.id) {
       GH.uninstall(String(c.id));
       setTimeout(relayPushAll, 15000); // the list changes once it is confirmed on the TV
@@ -976,11 +986,37 @@
     C.idx = i; C.paint();
   };
   var toastT = 0;
-  function toast(t) {
+  function toast(t, ms) {
     var el = top() === 'command' ? $('ccToast') : $('gToast'); // every screen gets the pop-up
     el.textContent = t; el.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('show'); }, 3200);
+    el.classList.toggle('long', !!ms);
+    clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('show'); }, ms || 3200);
   }
+
+  // ---- Wi-Fi without a remote ------------------------------------------------------------------
+  // No network: Home says how to get online (the phone's hotspot, which the stick joins by itself once
+  // remembered). Joining a network: it shows the phone page's address for a while, so the phone can find
+  // the TV there and move it to another Wi-Fi (phone page > Wi-Fi).
+  var netLast = null;
+  function netCheck() {
+    var s = {};
+    try { s = JSON.parse(GH.wifiStatus()); } catch (e) { return; }
+    var b = $('netBanner');
+    b.hidden = !!s.connected;
+    if (!s.connected) {
+      b.innerHTML = 'No Wi-Fi. Turn on your phone\'s hotspot' + (s.hotspot ? ' <b>' + esc(s.hotspot) + '</b>' : '') +
+        ' and Glass Home joins it by itself.' + (s.hotspot ? '' : '<br>Do this once at home: phone page, Wi-Fi, Remember my hotspot.');
+    }
+    var key = s.connected ? s.ssid + '|' + s.ip : '';
+    if (netLast !== null && key && key !== netLast) {
+      var link = {};
+      try { link = JSON.parse(GH.phone()); } catch (e) { link = {}; }
+      toast('On ' + (s.ssid || 'Wi-Fi') + '. Phone remote: ' + String(link.url || '').replace(/^https?:\/\//, '') + '  PIN ' + (link.pin || ''), 20000);
+    }
+    netLast = key;
+  }
+  netCheck();
+  setInterval(netCheck, 8000);
 
   // ---- For You ------------------------------------------------------------------------------
   var F = { g: 0, area: 'row', idx: 0, items: [], tx: 0, loadSeq: 0, cat: 'anime' };
