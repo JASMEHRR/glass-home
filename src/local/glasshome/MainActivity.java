@@ -184,7 +184,10 @@ public final class MainActivity extends Activity {
         super.onPause();
         resumed = false;
         js("window.UI&&UI.pause()");
-        if (web != null) web.onPause();
+        if (web != null) {
+            web.onPause();
+            web.resumeTimers(); // onPause must not stop the page's JavaScript (see awake)
+        }
     }
 
     /**
@@ -196,10 +199,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        started = false;
         if (web == null) return;
         // hidden, it draws nothing (the clock would otherwise keep re-creating what the trim freed)
         web.setVisibility(View.INVISIBLE);
         ui.postDelayed(trim, 1500); // after the app on top has drawn
+        ui.post(awake);
     }
 
     private final Runnable trim = () -> {
@@ -209,10 +214,29 @@ public final class MainActivity extends Activity {
         getApplication().onTrimMemory(TRIM_MEMORY_RUNNING_CRITICAL);
     };
 
+    /**
+     * Behind another app, Fire OS's WebView pauses the page completely (timers and network replies),
+     * so the phone page on Ascend stopped hearing from the TV and showed it offline, and its
+     * commands waited until Home came back. The page has to keep running there: it is the relay.
+     * Repeated, because the pause can come again after a while.
+     */
+    private final Runnable awake = new Runnable() {
+        @Override
+        public void run() {
+            if (web == null || started) return;
+            web.resumeTimers();
+            ui.postDelayed(this, 30000);
+        }
+    };
+
+    private boolean started;
+
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
         ui.removeCallbacks(trim);
+        ui.removeCallbacks(awake);
         if (web != null) {
             web.setVisibility(View.VISIBLE);
             final long t0 = android.os.SystemClock.uptimeMillis();
