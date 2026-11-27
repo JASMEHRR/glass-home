@@ -108,6 +108,16 @@ public final class Guard extends AccessibilityService {
         return null;
     }
 
+    private static AccessibilityNodeInfo firstEditable(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 40) return null;
+        if (n.isEditable() && n.isVisibleToUser()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo hit = firstEditable(n.getChild(i), depth + 1);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
     private boolean move(int direction) {
         AccessibilityNodeInfo f = focused();
         if (f == null) return false;
@@ -125,7 +135,10 @@ public final class Guard extends AccessibilityService {
 
     private boolean type(String text, boolean deleteOne) {
         AccessibilityNodeInfo f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-        if (f == null || !f.isEditable()) return false;
+        // Some sign-in screens (Spotify's) never give their text box the focus on a TV, and the Fire TV
+        // keyboard drops typed keys: fill the first text box on screen instead.
+        if (f == null || !f.isEditable()) f = firstEditable(getRootInActiveWindow(), 0);
+        if (f == null) return false;
         CharSequence now = f.getText() == null ? "" : f.getText();
         String value = deleteOne ? (now.length() > 0 ? now.subSequence(0, now.length() - 1).toString() : "") : text;
         Bundle b = new Bundle();
