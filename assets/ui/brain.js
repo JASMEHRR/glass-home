@@ -76,8 +76,15 @@
 
     // "play naruto on stremio", "search lofi on youtube", "find interstellar in stremio"
     // "play blinding lights on spotify", "play my gym playlist on spotify": Earthrise plays it on Spotify
-    var sp = t.match(/^(play|put on|start) (.+?) (on|in|from) spotify$/);
-    if (sp) return { say: 'Playing ' + sp[2] + ' on Spotify.', act: { type: 'search', app: 'spotify', q: sp[2] } };
+    // Earthrise reads the rest: "shuffle my liked songs", "kesariya from my road trip playlist", "search diljit"
+    var sp = t.match(/^(play|put on|start|shuffle|search( for)?|find) (.+?) (on|in|from) spotify$/);
+    if (sp) {
+      var verb = sp[1], what = sp[3];
+      if (/^search /.test(what)) { verb = 'search'; what = what.slice(7); } // "play search diljit"
+      var ask = verb === 'shuffle' ? 'shuffle ' + what : /^(search|find)/.test(verb) ? 'search ' + what : what;
+      var say = verb === 'shuffle' ? 'Shuffling ' + what + ' on Spotify.' : /^(search|find)/.test(verb) ? 'Searching Spotify for ' + what + '.' : 'Playing ' + what + ' on Spotify.';
+      return { say: say, act: { type: 'search', app: 'spotify', q: ask } };
+    }
     var srch = t.match(/^(play|watch|put on|find|search( for)?|look up|open) (.+?) (on|in) (stremio|you ?tube|smart ?tube)$/)
       || t.match(/^(search|look up|find) (stremio|you ?tube|smart ?tube) for (.+)$/);
     if (srch) {
