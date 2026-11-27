@@ -74,6 +74,10 @@ svg.f { width: 20px; height: 20px; fill: currentColor; }
 .wlist button span { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 10px; white-space: nowrap; }
 .wother { margin-top: 10px; background: none; border: 0; color: var(--cyan); font: 600 14px system-ui, sans-serif; padding: 6px 0; }
 #wForm input, #wForm button, .card > input { margin-top: 8px; }
+.tpad { height: 240px; margin-top: 8px; border-radius: 18px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.05);
+  display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: var(--muted); font-size: 14px;
+  line-height: 1.5; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tpad.on { background: rgba(255,255,255,.1); }
 </style>
 </head>
 <body>
@@ -121,8 +125,13 @@ svg.f { width: 20px; height: 20px; fill: currentColor; }
       <div class="hint">The TV shows Android's "Install?" screen: confirm it with the remote or the arrows here.</div>
     </div>
     <div class="card">
-      <input id="typeText" autocomplete="off" placeholder="Type into the search box on the TV">
+      <input id="typeText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type into the box on the TV">
       <div class="row"><button id="typeGo">Type on TV</button><button data-k="del">Delete</button></div>
+    </div>
+    <div class="card">
+      <label>TOUCHPAD</label>
+      <div class="tpad" id="tpad">Slide here to move the pointer on the TV.<br>Tap to click where it points.</div>
+      <div class="row"><button id="tpHold">Hold (to drag)</button><button id="tpHide">Hide pointer</button></div>
     </div>
   </div>
 
@@ -326,6 +335,45 @@ svg.f { width: 20px; height: 20px; fill: currentColor; }
     post('/api/type', { text: t }).then(function (r) { showState(r.state); if (r.ok) $('typeText').value = ''; })
       .catch(function () { showState('the TV did not answer'); });
   };
+  // ---- touchpad: a pointer on the TV (Guard's Pointer) for screens the arrows cannot reach ----
+  (function () {
+    var pad = $('tpad'), lx = 0, ly = 0, ax = 0, ay = 0, moved = 0, t0 = 0, busy = false, tapWanted = false, holding = false;
+    var SPEED = 2.6; // a phone-width slide crosses most of the TV
+    function ptr(cmd) { return post('/api/key', { k: 'ptr', text: cmd }).catch(function () { showState('the TV did not answer'); }); }
+    function pump() {
+      if (busy) return;
+      var dx = Math.trunc(ax), dy = Math.trunc(ay);
+      if (dx || dy) {
+        ax -= dx; ay -= dy; busy = true;
+        ptr('move ' + dx + ' ' + dy).then(function () { busy = false; pump(); });
+      } else if (tapWanted) {
+        tapWanted = false; busy = true;
+        ptr('tap').then(function () { busy = false; pump(); });
+      }
+    }
+    pad.addEventListener('touchstart', function (e) {
+      var p = e.touches[0]; lx = p.clientX; ly = p.clientY; moved = 0; t0 = Date.now();
+      pad.classList.add('on');
+      if (!busy) { busy = true; ptr('move 0 0').then(function () { busy = false; pump(); }); } // shows the pointer
+      e.preventDefault();
+    }, { passive: false });
+    pad.addEventListener('touchmove', function (e) {
+      var p = e.touches[0], dx = p.clientX - lx, dy = p.clientY - ly;
+      lx = p.clientX; ly = p.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      ax += dx * SPEED; ay += dy * SPEED; pump(); e.preventDefault();
+    }, { passive: false });
+    pad.addEventListener('touchend', function (e) {
+      pad.classList.remove('on');
+      if (moved < 12 && Date.now() - t0 < 400) { tapWanted = true; pump(); }
+      e.preventDefault();
+    }, { passive: false });
+    $('tpHold').onclick = function () {
+      holding = !holding;
+      ptr(holding ? 'down' : 'up');
+      this.textContent = holding ? 'Let go' : 'Hold (to drag)';
+    };
+    $('tpHide').onclick = function () { ptr('hide'); };
+  })();
   function loadApps() {
     get('/api/apps').then(function (list) {
       var g = $('appGrid');

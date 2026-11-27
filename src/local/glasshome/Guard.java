@@ -45,6 +45,7 @@ public final class Guard extends AccessibilityService {
     private final HomeRetry homeRetry = new HomeRetry();
     private final Runnable retry = this::retryHome;
     private View cover;
+    private Pointer pointer;
     private boolean onAmazonHome;
     // the remote's Home button, caught before Fire OS sees it (hold = Glass Home's Command Center)
     private static final long HOLD_MS = 600;
@@ -74,6 +75,17 @@ public final class Guard extends AccessibilityService {
      * types into the focused box, and uses the system's own Back and Home. Apps that draw their own
      * interface (games, some players) may not respond to the arrows.
      */
+    /** The phone page's touchpad: a pointer on the TV that taps where it points (see Pointer). */
+    static boolean pointer(String cmd) {
+        Guard g = running;
+        if (g == null) return false;
+        g.handler.post(() -> {
+            if (g.pointer == null) g.pointer = new Pointer(g);
+            g.pointer.command(cmd);
+        });
+        return true;
+    }
+
     static boolean remote(String k, String text) {
         Guard g = running;
         if (g == null) return false;
@@ -212,6 +224,7 @@ public final class Guard extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        if (pointer != null) pointer.hide();
         cancelRetry();
         handler.removeCallbacks(uncover);
         handler.removeCallbacks(launch);

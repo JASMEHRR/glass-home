@@ -22,6 +22,10 @@ public final class RemoteReceiver extends BroadcastReceiver {
             else c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(PhoneService.HEARD, t));
             return;
         }
+        if ("ptr".equals(k)) { // the phone touchpad: always the Guard's pointer, over any app
+            if (!Guard.pointer(t)) android.util.Log.i("GlassHome", "touchpad: the Guard is off");
+            return;
+        }
         if (TvControl.handles(k)) { // the TV itself: volume, on, off
             android.util.Log.i("GlassHome", "phone remote " + k + " for the TV");
             TvControl.handle(c, k);
