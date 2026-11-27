@@ -103,6 +103,13 @@
       var app = findApp(rest, ctx.apps);
       if (app && !app.missing) return { say: 'Opening ' + app.label + '.', act: { type: 'open', id: app.id } };
       if (app && app.missing) return { say: app.label.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + " isn't installed on this TV.", act: { type: 'none' } };
+      // "play riptide", "play kesariya by arijit", "put on some music": not an app or a screen, so music.
+      // Earthrise plays it on this TV's Spotify ("watch ..." stays for videos).
+      if (/^(play|put on)$/.test(open[1])) {
+        var music = rest.replace(/^(the )?(song|track) /, '');
+        if (/^(some )?(music|songs|my music|my songs|something)$/.test(music)) music = 'shuffle my liked songs';
+        return { say: 'Playing ' + rest + ' on Spotify.', act: { type: 'search', app: 'spotify', q: music } };
+      }
     }
     for (var k = 0; k < SCREENS.length; k++) if (SCREENS[k][0].test(t)) return { say: '', act: { type: 'screen', name: SCREENS[k][1] } };
 
