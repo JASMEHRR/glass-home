@@ -398,11 +398,15 @@ final class Bridge {
             i = new Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///search?search=" + enc)).setPackage(STREMIO);
         } else if ("youtube".equals(app)) {
             i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + enc)).setPackage(SMARTTUBE);
+        } else if ("spotify".equals(app)) {
+            // Earthrise finds it (your playlists first, then songs) and plays it through Spotify
+            i = new Intent().setClassName("app.earthrise.visualizer", "app.earthrise.visualizer.MainActivity").putExtra("play", q);
         } else {
             return false;
         }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (i.resolveActivity(a.getPackageManager()) != null && start(i)) return true;
+        if ("spotify".equals(app)) return false; // Earthrise not installed: Jarvis says so
         return launch("stremio".equals(app) ? STREMIO : SMARTTUBE);
     }
 

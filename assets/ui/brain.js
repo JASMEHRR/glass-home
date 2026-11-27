@@ -75,6 +75,9 @@
     if (/\b(speed ?test|internet speed|how fast is (the|my) (internet|wifi|wi fi))\b/.test(t)) return { say: 'Testing the internet speed.', act: { type: 'speed' } };
 
     // "play naruto on stremio", "search lofi on youtube", "find interstellar in stremio"
+    // "play blinding lights on spotify", "play my gym playlist on spotify": Earthrise plays it on Spotify
+    var sp = t.match(/^(play|put on|start) (.+?) (on|in|from) spotify$/);
+    if (sp) return { say: 'Playing ' + sp[2] + ' on Spotify.', act: { type: 'search', app: 'spotify', q: sp[2] } };
     var srch = t.match(/^(play|watch|put on|find|search( for)?|look up|open) (.+?) (on|in) (stremio|you ?tube|smart ?tube)$/)
       || t.match(/^(search|look up|find) (stremio|you ?tube|smart ?tube) for (.+)$/);
     if (srch) {

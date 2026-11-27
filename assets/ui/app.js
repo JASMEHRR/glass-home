@@ -806,6 +806,7 @@
     var a = r.act || {};
     if (/^(open|search|screen|media|sleep)$/.test(a.type)) resumeAfter = false; // you asked for something else
     if (a.type === 'open') { reply(r.say); setTimeout(function () { GH.launch(a.id); }, 900); return; }
+    if (a.type === 'search' && a.app === 'spotify') { reply(r.say); setTimeout(function () { if (!GH.searchIn('spotify', a.q)) reply('Earthrise is not installed. Settings, Apps has it.'); }, 900); return; }
     if (a.type === 'search') { reply(r.say + ' Use the phone remote to pick one.'); setTimeout(function () { GH.searchIn(a.app, a.q); }, 900); return; }
     if (a.type === 'media') { GH.media(a.action); reply(r.say); return; }
     if (a.type === 'screen') { if (side) GH.showMe(); back(); go(a.name); return; }
