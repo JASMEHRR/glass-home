@@ -73,7 +73,7 @@ $BaseApk = Join-Path $Build 'base.apk'
 Run (Join-Path $Bt 'aapt2.exe') @('compile', '--dir', (Join-Path $Root 'res'), '-o', $ResZip)
 Run (Join-Path $Bt 'aapt2.exe') @('link', '-o', $BaseApk, '-I', $AndroidJar,
     '--manifest', (Join-Path $Root 'AndroidManifest.xml'),
-    '--java', (Join-Path $Build 'gen'), '--min-sdk-version', '28', '--target-sdk-version', '28',
+    '--java', (Join-Path $Build 'gen'), '--min-sdk-version', '22', '--target-sdk-version', '28',
     '--version-code', "$VersionCode", '--version-name', $VersionName, $ResZip)
 
 Step 'compile (javac)'
@@ -83,7 +83,7 @@ Run $Javac (@('--release', '8', '-encoding', 'UTF-8', '-Xlint:all,-options', '-W
 
 Step 'dex (d8)'
 $Classes = @(Get-ChildItem -Path (Join-Path $Build 'classes') -Recurse -Filter '*.class' -ErrorAction Stop | ForEach-Object FullName)
-Run (Join-Path $Bt 'd8.bat') (@('--release', '--min-api', '28', '--lib', $AndroidJar, '--output', (Join-Path $Build 'dex')) + $Classes)
+Run (Join-Path $Bt 'd8.bat') (@('--release', '--min-api', '22', '--lib', $AndroidJar, '--output', (Join-Path $Build 'dex')) + $Classes)
 
 Step 'package'
 $Unsigned = Join-Path $Build 'unsigned.apk'

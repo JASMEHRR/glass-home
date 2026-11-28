@@ -155,7 +155,7 @@ final class Bridge {
         }
         List<String> order = new ArrayList<>(Arrays.asList(store.get("apps.order", DEFAULT_ORDER).split(",")));
         List<String> keys = new ArrayList<>(found.keySet());
-        keys.sort((x, y) -> {
+        java.util.Collections.sort(keys, (x, y) -> {
             int ix = order.indexOf(x), iy = order.indexOf(y);
             if (ix >= 0 || iy >= 0) return (ix < 0 ? 999 : ix) - (iy < 0 ? 999 : iy);
             return found.get(x).compareToIgnoreCase(found.get(y));
@@ -231,7 +231,7 @@ final class Bridge {
                 String state = "install";
                 try {
                     android.content.pm.PackageInfo have = a.getPackageManager().getPackageInfo(apk.packageName, 0);
-                    state = have.getLongVersionCode() < apk.getLongVersionCode() ? "update" : "installed";
+                    state = Api.version(have) < Api.version(apk) ? "update" : "installed";
                 } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
                     // not installed yet
                 }
@@ -329,7 +329,7 @@ final class Bridge {
     /** Nearby networks; asks for the location permission on the TV the first time (Android requires it). */
     @JavascriptInterface
     public String wifiScan() {
-        if (a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (!Api.has(a, android.Manifest.permission.ACCESS_FINE_LOCATION)) {
             a.runOnUiThread(() -> a.requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 11));
         }
         return WifiControl.scan(a);
@@ -561,7 +561,8 @@ final class Bridge {
             return "";
         }
         long at = System.currentTimeMillis() + minutes * 60_000L;
-        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        if (Api.at(23)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        else alarms.setExact(AlarmManager.RTC_WAKEUP, at, pi);
         store().set("sleep.at", String.valueOf(at));
         return String.valueOf(at);
     }

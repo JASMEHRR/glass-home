@@ -72,7 +72,7 @@ final class WifiControl {
                 if (b == null || r.level > b.level) best.put(r.SSID, r);
             }
             List<ScanResult> list = new ArrayList<>(best.values());
-            list.sort((x, y) -> y.level - x.level);
+            java.util.Collections.sort(list, (x, y) -> y.level - x.level);
             for (ScanResult r : list.subList(0, Math.min(25, list.size()))) {
                 out.put(new JSONObject().put("ssid", r.SSID).put("security", security(r.capabilities))
                         .put("level", WifiManager.calculateSignalLevel(r.level, 5)));

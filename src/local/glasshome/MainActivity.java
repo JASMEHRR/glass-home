@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
 
     private void askWifi(Intent i) {
         if (i == null || !i.getBooleanExtra(ASK_WIFI, false)) return;
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if (!Api.has(this, android.Manifest.permission.ACCESS_FINE_LOCATION))
             requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 11);
     }
 
@@ -239,6 +239,7 @@ public final class MainActivity extends Activity {
         ui.removeCallbacks(awake);
         if (web != null) {
             web.setVisibility(View.VISIBLE);
+            if (!Api.at(23)) return;
             final long t0 = android.os.SystemClock.uptimeMillis();
             web.postVisualStateCallback(t0, new android.webkit.WebView.VisualStateCallback() {
                 @Override

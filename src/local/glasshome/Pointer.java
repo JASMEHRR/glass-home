@@ -57,21 +57,23 @@ final class Pointer {
                 x = clamp(x + num(p[1]), 0, w - 1);
                 y = clamp(y + num(p[2]), 0, h - 1);
                 place();
-                if (held != null) drag(false);
+                if (held != null && Api.at(26)) drag(false);
                 break;
             case "tap":
                 show();
+                if (!Api.at(24)) break; // Android 5-6: accessibility services cannot tap; the pointer only shows
                 stroke(new GestureDescription.StrokeDescription(line(x, y, x, y), 0, 60));
                 break;
             case "down":
                 show();
+                if (!Api.at(26)) break;
                 heldX = x;
                 heldY = y;
                 held = new GestureDescription.StrokeDescription(line(x, y, x, y), 0, 50, true);
                 stroke(held);
                 break;
             case "up":
-                if (held != null) drag(true);
+                if (held != null && Api.at(26)) drag(true);
                 break;
             default:
                 return;
@@ -134,7 +136,7 @@ final class Pointer {
 
     void hide() {
         ui.removeCallbacks(hide);
-        if (held != null) drag(true);
+        if (held != null && Api.at(26)) drag(true);
         if (dot != null) {
             try {
                 wm.removeView(dot);

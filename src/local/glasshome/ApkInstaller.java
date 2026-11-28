@@ -69,7 +69,7 @@ public final class ApkInstaller extends BroadcastReceiver {
     static String installed(Context c) {
         PackageManager pm = c.getPackageManager();
         List<ApplicationInfo> apps = new ArrayList<>(pm.getInstalledApplications(0));
-        apps.sort((x, y) -> String.valueOf(x.loadLabel(pm)).compareToIgnoreCase(String.valueOf(y.loadLabel(pm))));
+        java.util.Collections.sort(apps, (x, y) -> String.valueOf(x.loadLabel(pm)).compareToIgnoreCase(String.valueOf(y.loadLabel(pm))));
         JSONArray out = new JSONArray();
         try {
             for (ApplicationInfo ai : apps) {

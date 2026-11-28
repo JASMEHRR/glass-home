@@ -60,10 +60,23 @@ public final class PhoneService extends Service {
 
     static void start(Context c) {
         try {
-            c.startForegroundService(new Intent(c, PhoneService.class));
+            Intent i = new Intent(c, PhoneService.class);
+            if (Api.at(26)) c.startForegroundService(i);
+            else c.startService(i);
         } catch (RuntimeException ignored) {
             // not allowed right now; the home screen starts it again on its next open
         }
+    }
+
+    /** Map.getOrDefault is Android 7+. */
+    private static String opt(java.util.Map<String, String> q, String k, String d) {
+        String v = q.get(k);
+        return v == null ? d : v;
+    }
+
+    @SuppressWarnings("deprecation")
+    private Notification.Builder oldBuilder() {
+        return new Notification.Builder(this).setPriority(Notification.PRIORITY_MIN);
     }
 
     /** The PIN for the phone page, made once. */
@@ -134,8 +147,14 @@ public final class PhoneService extends Service {
     public void onCreate() {
         super.onCreate();
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Jarvis phone link", NotificationManager.IMPORTANCE_MIN));
-        Notification n = new Notification.Builder(this, CHANNEL)
+        Notification.Builder nb;
+        if (Api.at(26)) {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Jarvis phone link", NotificationManager.IMPORTANCE_MIN));
+            nb = new Notification.Builder(this, CHANNEL);
+        } else {
+            nb = oldBuilder();
+        }
+        Notification n = nb
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
                 .setContentTitle("Glass Home")
                 .setContentText("Jarvis phone link is ready")
@@ -234,7 +253,7 @@ public final class PhoneService extends Service {
                     send(out, 400, "application/json", "{\"ok\":false,\"error\":\"size\"}".getBytes(StandardCharsets.UTF_8));
                     return;
                 }
-                String name = q.getOrDefault("name", "app.apk").replaceAll("[^A-Za-z0-9 ._()-]", "").trim();
+                String name = opt(q, "name", "app.apk").replaceAll("[^A-Za-z0-9 ._()-]", "").trim();
                 File apk = new File(getCacheDir(), "incoming.apk");
                 sock.setSoTimeout(60_000);
                 try (java.io.FileOutputStream f = new java.io.FileOutputStream(apk)) {
@@ -278,7 +297,7 @@ public final class PhoneService extends Service {
                 return;
             }
             if ("/api/say".equals(path) && "POST".equals(method)) {
-                String text = q.getOrDefault("text", "").trim();
+                String text = opt(q, "text", "").trim();
                 if (text.isEmpty() || text.length() > 500) {
                     send(out, 400, "application/json", "{\"ok\":false}".getBytes(StandardCharsets.UTF_8));
                     return;
@@ -296,18 +315,18 @@ public final class PhoneService extends Service {
                 return;
             }
             if ("/api/setting".equals(path) && "POST".equals(method)) {
-                String k = q.getOrDefault("key", ""), v = q.getOrDefault("value", "").trim();
+                String k = opt(q, "key", ""), v = opt(q, "value", "").trim();
                 boolean ok = settingAllowed(k, v);
                 if (ok) Prefs.get(this).set(k, v.isEmpty() ? null : v);
                 send(out, ok ? 200 : 400, "application/json", ("{\"ok\":" + ok + "}").getBytes(StandardCharsets.UTF_8));
                 return;
             }
             if (("/api/key".equals(path) || "/api/type".equals(path)) && "POST".equals(method)) {
-                String k = "/api/type".equals(path) ? "type" : q.getOrDefault("k", "");
+                String k = "/api/type".equals(path) ? "type" : opt(q, "k", "");
                 String media = "play".equals(k) ? "play_pause" : "rew".equals(k) ? "rewind" : "ffwd".equals(k) ? "fast_forward" : null;
                 if (media != null) mediaKey(this, media);
                 else sendBroadcast(new Intent(this, RemoteReceiver.class).putExtra(RemoteReceiver.KEY, k)
-                        .putExtra(RemoteReceiver.TEXT, q.getOrDefault("text", "").trim()));
+                        .putExtra(RemoteReceiver.TEXT, opt(q, "text", "").trim()));
                 send(out, 200, "application/json", new JSONObject().put("ok", true).put("state", remoteState())
                         .toString().getBytes(StandardCharsets.UTF_8));
                 return;
@@ -315,7 +334,7 @@ public final class PhoneService extends Service {
             // The TV's Wi-Fi (WifiControl): status and nearby networks, then join or remember one.
             if ("/api/wifi".equals(path)) {
                 String nets = WifiControl.scan(this);
-                boolean allowed = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                boolean allowed = Api.has(this, android.Manifest.permission.ACCESS_FINE_LOCATION);
                 if (!allowed && "1".equals(q.get("ask"))) {
                     startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             .putExtra(MainActivity.ASK_WIFI, true));
@@ -325,8 +344,8 @@ public final class PhoneService extends Service {
                 return;
             }
             if ("/api/wifi/join".equals(path) && "POST".equals(method)) {
-                String ssid = q.getOrDefault("ssid", "").trim(), mode = q.getOrDefault("mode", "join");
-                boolean ok = WifiControl.add(this, ssid, q.getOrDefault("password", ""), q.getOrDefault("identity", ""), !"remember".equals(mode));
+                String ssid = opt(q, "ssid", "").trim(), mode = opt(q, "mode", "join");
+                boolean ok = WifiControl.add(this, ssid, opt(q, "password", ""), opt(q, "identity", ""), !"remember".equals(mode));
                 if (ok && "1".equals(q.get("hotspot"))) Prefs.get(this).set("hotspot.ssid", ssid);
                 send(out, ok ? 200 : 400, "application/json", ("{\"ok\":" + ok + "}").getBytes(StandardCharsets.UTF_8));
                 return;
@@ -345,7 +364,7 @@ public final class PhoneService extends Service {
                 return;
             }
             if ("/api/uninstall".equals(path) && "POST".equals(method)) {
-                boolean ok = ApkInstaller.uninstall(this, q.getOrDefault("id", ""));
+                boolean ok = ApkInstaller.uninstall(this, opt(q, "id", ""));
                 send(out, 200, "application/json", ("{\"ok\":" + ok + "}").getBytes(StandardCharsets.UTF_8));
                 return;
             }
@@ -354,7 +373,7 @@ public final class PhoneService extends Service {
                 return;
             }
             if ("/api/launch".equals(path) && "POST".equals(method)) {
-                String id = q.getOrDefault("id", "");
+                String id = opt(q, "id", "");
                 Intent li = id.matches("[A-Za-z0-9._]{1,120}") && Bridge.appList(this).contains("\"" + id + "\"") ? Bridge.launchIntent(this, id) : null;
                 boolean ok = false;
                 if (li != null) {
