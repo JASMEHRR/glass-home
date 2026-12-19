@@ -22,7 +22,7 @@
     if (!o.url || !o.key || !root.firebase) { R.state = 'off'; o.onChange(); return; }
     if (R.state !== 'pair') R.state = 'connecting';
     post('/api/tv/session', { key: o.key }).then(function (s) {
-      if (s.paired && s.token) return signIn(s.uid, s.token);
+      if (s.paired && s.token) return signIn(s.uid, s.token, s.tvId);
       // Not paired: keep showing one code for 9 minutes (codes last 10), checking every 8 s.
       if (R.code && Date.now() - R.codeAt < 9 * 60000) {
         if (R.state !== 'pair') { R.state = 'pair'; o.onChange(); }
@@ -42,7 +42,7 @@
     });
   };
 
-  function signIn(uid, token) {
+  function signIn(uid, token, tvId) {
     if (!root.firebase.apps.length) root.firebase.initializeApp(CFG);
     var auth = root.firebase.auth();
     return auth.setPersistence(root.firebase.auth.Auth.Persistence.NONE).then(function () {
@@ -50,11 +50,14 @@
     }).then(function () {
       R.uid = uid; R.code = '';
       db = root.firebase.firestore();
-      var me = db.collection('users').doc(uid);
-      stateRef = me.collection('tvState').doc('main');
+      var me = db.collection('users').doc(uid), cmds;
+      // one account, several TVs: each has its own state document and command inbox (Ascend tv-routes.ts)
+      if (tvId) { stateRef = me.collection('tvs').doc(tvId); cmds = stateRef.collection('cmds'); }
+      else { stateRef = me.collection('tvState').doc('main'); cmds = me.collection('tvCmds'); }
+      R.tvId = tvId || '';
       if (unsub) unsub();
       var since = Date.now() - 60000; // older commands were meant for a TV that was off: drop them
-      unsub = me.collection('tvCmds').onSnapshot(function (snap) {
+      unsub = cmds.onSnapshot(function (snap) {
         snap.docChanges().forEach(function (ch) {
           if (ch.type !== 'added') return;
           var d = ch.doc.data(), at = d.at && d.at.toMillis ? d.at.toMillis() : Date.now();

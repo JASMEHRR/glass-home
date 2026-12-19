@@ -861,7 +861,7 @@
     if (!window.Relay) return;
     var installed = [];
     try { installed = JSON.parse(GH.installed()); } catch (e) { installed = []; }
-    Relay.push({ label: 'Glass Home', screen: top(), tv: GH.tvState ? GH.tvState() : '', log: J.log.slice(-14), anilist: pref('anilist.user', ''), stremio: !!pref('stremio.key', ''),
+    Relay.push({ label: pref('tv.name', 'Glass Home'), screen: top(), tv: GH.tvState ? GH.tvState() : '', log: J.log.slice(-14), anilist: pref('anilist.user', ''), stremio: !!pref('stremio.key', ''),
       apps: (live.apps || []).map(function (a) { return { id: a.id, label: a.label }; }), installed: installed, apkPage: GH.apkPage() });
   }
   function relayCmd(c) {
