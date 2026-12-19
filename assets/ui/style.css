@@ -20,6 +20,8 @@ body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: var(--tex
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; outline: none; }
 .screen { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility 0s linear .22s; }
 .screen.on { opacity: 1; visibility: visible; transition: opacity .22s ease, visibility 0s; }
+#onepiece { background: #000; }
+#onepiece iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 /* Hidden screens keep still: an endless animation anywhere makes the TV redraw (and blur) every frame. */
 .screen:not(.on) * { animation-play-state: paused !important; }
 /* A screen under a full-screen overlay (all overlays are opaque) stops drawing once the overlay has

@@ -113,7 +113,7 @@
   // ---- screens and keys ----------------------------------------------------------------------
   var S = {}, base = 'home', overlays = [];
   var OVERLAY = { expanded: 1, jarvis: 1, command: 1, settings: 1 };
-  var NAMES = ['home', 'ambient', 'foryou', 'expanded', 'jarvis', 'command', 'settings'];
+  var NAMES = ['home', 'ambient', 'foryou', 'expanded', 'jarvis', 'command', 'settings', 'onepiece'];
   function top() { return overlays.length ? overlays[overlays.length - 1] : base; }
   function paintOn() {
     var t = top();
@@ -162,6 +162,7 @@
   function key(k) {
     resetIdle();
     if (k === 'back') { back(); return; }
+    if (k === 'menu' && top() === 'onepiece') { S.onepiece.key(k); return; }
     if (k === 'menu') { if (top() === 'command') back(); else go('command'); return; }
     var s = S[top()];
     if (s && s.key) s.key(k);
@@ -181,6 +182,7 @@
     var m = +pref('ambient.minutes', 5);
     if (m > 0) idleT = setTimeout(function () { if (top() === 'home' || top() === 'foryou') go('ambient'); }, m * 60000);
     var sm = +pref('sleep.minutes', 60);
+    // A movie playing in OnePieceIt calls resetIdle every half minute (see S.onepiece), so it never sleeps mid-film.
     if (sm > 0) sleepT = setTimeout(function () { if (GH.guardOn()) GH.sleep(); }, sm * 60000);
   }
 
@@ -312,6 +314,8 @@
   function iconFor(item) {
     if (nothingIcons() && item.kind === 'app') return '<div class="tile glyph">' + (GLYPHS[item.id] ? glyph(GLYPHS[item.id]) : dotLetter(item.label)) + '</div>';
     if (nothingIcons() && item.kind === 'foryou') return '<div class="tile glyph">' + glyph(I.spark) + '</div>';
+    if (item.kind === 'onepiece') return nothingIcons() ? '<div class="tile glyph">' + glyph(OPI_GLYPH) + '</div>'
+      : '<div class="tile builtin" style="background:linear-gradient(160deg,#3b9cf0,#0b3f7a)">' + ico(OPI_GLYPH, 50) + '</div>';
     if (nothingIcons() && item.kind === 'fire') return '<div class="tile glyph">' + glyph(I.gear) + '</div>';
     if (item.kind === 'foryou') return '<div class="tile builtin" style="background:linear-gradient(140deg,#0e7490,#0c1a2e)">' + ico(I.spark, 50, '#67e8f9') + '</div>';
     if (item.kind === 'fire') return '<div class="tile builtin" style="background:linear-gradient(160deg,rgba(90,94,104,.9),rgba(44,46,54,.92))">' + ico(I.gear, 50) + '</div>';
@@ -322,7 +326,7 @@
   H.build = function () {
     try { live.apps = JSON.parse(GH.apps()) || []; } catch (e) { live.apps = []; }
     H.items = [{ kind: 'foryou', label: 'For You' }].concat(live.apps.map(function (a) { return { kind: 'app', id: a.id, label: a.label }; }))
-      .concat([{ kind: 'fire', label: 'Settings' }, { kind: 'sep' }, { kind: 'jarvis', label: 'Jarvis' }]);
+      .concat([{ kind: 'onepiece', label: 'OnePieceIt' }, { kind: 'fire', label: 'Settings' }, { kind: 'sep' }, { kind: 'jarvis', label: 'Jarvis' }]);
     $('dockTrack').innerHTML = H.items.map(iconFor).join('');
     var imgs = Array.prototype.slice.call($('dockTrack').querySelectorAll('img[data-pkg]'));
     (function load(i) {
@@ -471,9 +475,54 @@
       if (it.kind === 'app') { if (!GH.launch(it.id)) toast('Could not open ' + it.label); }
       else if (it.kind === 'foryou') go('foryou');
       else if (it.kind === 'fire') GH.settings('all');
+      else if (it.kind === 'onepiece') go('onepiece');
       else if (it.kind === 'jarvis') go('jarvis');
     }
   };
+
+  // ---- OnePieceIt ------------------------------------------------------------------------------
+  // A watch party from the laptop, on the TV: the site's TV page shows a code, Send to TV on the laptop
+  // brings the room here, and the remote plays, pauses and seeks. The page gets the remote's keys itself
+  // (it has the focus); Back and Menu come through Glass Home and are passed in as messages. Back is the
+  // page's to answer: the first press asks, the second leaves (it replies 'stay' or 'leave').
+  var OPI_URL = 'https://onepieceit.vercel.app/tv.html';
+  var OPI_GLYPH = '<rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/><path d="m10 12 4 2.5-4 2.5z"/>';
+  var O = { open: false, backT: 0 };
+  S.onepiece = O;
+  function opiWin() { var f = $('opiFrame'); return f && f.contentWindow; }
+  function opiFocus() { var f = $('opiFrame'); try { f.focus(); f.contentWindow.focus(); } catch (e) {} }
+  O.enter = function () {
+    if (!O.open) { $('opiFrame').src = OPI_URL; O.open = true; }
+    setTimeout(opiFocus, 350);
+  };
+  O.resume = opiFocus;
+  O.leave = function () {
+    // Unloading the page leaves the room.
+    O.open = false;
+    clearTimeout(O.backT);
+    $('opiFrame').src = 'about:blank';
+  };
+  O.back = function () {
+    var w = opiWin();
+    if (!w || !O.open) return false;
+    clearTimeout(O.backT);
+    // No answer (the page is still loading, or failed): just go home.
+    O.backT = setTimeout(function () { if (top() === 'onepiece') go('home'); }, 1500);
+    w.postMessage({ glasshome: 'back' }, '*');
+    return true;
+  };
+  O.key = function (k) {
+    var w = opiWin();
+    if (w) w.postMessage({ glasshome: 'key', k: k }, '*');
+    opiFocus();
+  };
+  window.addEventListener('message', function (e) {
+    if (!O.open || e.source !== opiWin() || !e.data || typeof e.data !== 'object') return;
+    var a = e.data.opi;
+    if (a === 'stay') { clearTimeout(O.backT); opiFocus(); }
+    else if (a === 'leave') { clearTimeout(O.backT); if (top() === 'onepiece') go('home'); }
+    else if (a === 'playing') resetIdle();
+  });
 
   // ---- Screensaver -------------------------------------------------------------------------
   var A = { idx: -1, keys: [], orb: null };
@@ -1359,7 +1408,8 @@
     home: function () { fromDream = false; go('home'); H.first(); },
     // the Samsung TV link (TvControl): pairing and errors, shown here and on the phone page
     tvNote: function (msg) { if (top() !== 'ambient') toast(String(msg || '')); if (window.Relay) Relay.push({ tv: String(msg || '') }); },
-    dreamPending: function () { if (GH.takeDream && GH.takeDream()) { go('ambient'); fromDream = true; } },
+    // Not over a movie in OnePieceIt (going to the screensaver would close it).
+    dreamPending: function () { if (GH.takeDream && GH.takeDream() && top() !== 'onepiece') { go('ambient'); fromDream = true; } },
     resume: function () { loadPrefs(); resetIdle(); var t = top(); if (S[t].resume) S[t].resume(); tick(); },
     pause: function () { clearTimeout(idleT); clearTimeout(sleepT); [H, A, J, C].forEach(function (s) { if (s.orb) s.orb.stop(); }); },
     appsChanged: function () { H.build();  setTimeout(relayPushAll, 1500); }, // installs/uninstalls: tell the phone page
