@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   var GH = window.GH, Data = window.Data, Brain = window.Brain;
+  // The laptop version (laptop/ in the repo): the same screens in a browser, on any TV by HDMI.
+  var LAP = GH.kind === 'laptop';
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), scale = 1;
 
@@ -114,6 +116,8 @@
   var S = {}, base = 'home', overlays = [];
   var OVERLAY = { expanded: 1, jarvis: 1, command: 1, settings: 1 };
   var NAMES = ['home', 'ambient', 'foryou', 'expanded', 'jarvis', 'command', 'settings', 'onepiece'];
+  // Screens that only the laptop version has (laptop/web/player.js puts them here before this runs).
+  Object.keys(window.GHScreens || {}).forEach(function (n) { NAMES.push(n); S[n] = window.GHScreens[n]; });
   function top() { return overlays.length ? overlays[overlays.length - 1] : base; }
   function paintOn() {
     var t = top();
@@ -169,6 +173,7 @@
   }
   var KEYMAP = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', m: 'menu', ContextMenu: 'menu' };
   document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return; // the browser's own shortcuts
     var k = KEYMAP[e.key] || (e.keyCode === 13 || e.keyCode === 23 ? 'ok' : null);
     if (!k) return;
     e.preventDefault();
@@ -289,6 +294,8 @@
   };
   // Spotify's phone app (Fire tablet build) replaced the TV app: it keeps playing behind Earthrise
   GLYPHS['com.spotify.music'] = GLYPHS['com.spotify.tv.android'];
+  GLYPHS['gh.files'] = '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="m10 10.5 5 3-5 3z"/>';
+  if (LAP) GLYPHS['local.sendtotv'] = GLYPHS['com.amazon.cloud9']; // a browser there
   var DOTS = {
     A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], D: [30, 17, 17, 17, 17, 17, 30],
     E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [14, 17, 16, 23, 17, 17, 15], H: [17, 17, 17, 31, 17, 17, 17],
@@ -474,8 +481,8 @@
       var it = H.items[H.idx];
       if (it.kind === 'app') { if (!GH.launch(it.id)) toast('Could not open ' + it.label); }
       else if (it.kind === 'foryou') go('foryou');
-      else if (it.kind === 'fire') GH.settings('all');
-      else if (it.kind === 'onepiece') go('onepiece');
+      else if (it.kind === 'fire') GH.settings('all'); // the TV's own settings; Home settings on the laptop
+      else if (it.kind === 'onepiece') { if (!(LAP && GH.openParty())) go('onepiece'); }
       else if (it.kind === 'jarvis') go('jarvis');
     }
   };
@@ -797,7 +804,7 @@
     // Paired with Ascend (or pairing): the one phone page on Ascend replaces the TV's own address.
     var tvPage = pref('ascend.url', '').replace(/\/+$/, '') + '/tv/';
     if (window.Relay && (Relay.state === 'paired' || Relay.state === 'pair') && GH.qr) {
-      qr = GH.qr(tvPage);
+      qr = GH.qr(Relay.state === 'pair' ? tvPage + '?pair=' + Relay.code : tvPage); // scanning it types the code too
       $('jLinkText').innerHTML = Relay.state === 'pair'
         ? 'Pair your phone: scan, or open<br><b>' + esc(tvPage.replace(/^https?:\/\//, '')) + '</b> and type <b style="letter-spacing:.2em">' + esc(Relay.code) + '</b>'
         : 'Remote and Jarvis on your phone: scan, or open<br><b>' + esc(tvPage.replace(/^https?:\/\//, '')) + '</b> · add it to your home screen';
@@ -841,7 +848,7 @@
     showWords(text);
     logLine('you', text);
     jState('thinking');
-    var r = Brain.parse(text, { apps: live.apps });
+    var r = Brain.parse(text, { apps: live.apps, lap: LAP });
     setTimeout(function () { act(r); }, Math.min(1600, 400 + String(text).split(/\s+/).length * 120));
   };
   function info(topic) {
@@ -860,6 +867,7 @@
     if (a.type === 'search' && a.app === 'spotify') { reply(r.say); setTimeout(function () { if (!GH.searchIn('spotify', a.q)) reply('Earthrise is not installed. Settings, Apps has it.'); }, 900); return; }
     if (a.type === 'search') { reply(r.say + ' Use the phone remote to pick one.'); setTimeout(function () { GH.searchIn(a.app, a.q); }, 900); return; }
     if (a.type === 'media') { GH.media(a.action); reply(r.say); return; }
+    if (a.type === 'lap') { actNow(a); reply(r.say); return; }
     if (a.type === 'screen') { if (side) GH.showMe(); back(); go(a.name); return; }
     if (a.type === 'sleep') { reply(r.say); setTimeout(function () { if (!GH.sleep()) toast('Sleep works once Glass Home holds the Home button.'); }, 1500); return; }
     if (a.type === 'timer') { GH.sleepTimer(a.minutes); reply(r.say); return; }
@@ -869,6 +877,8 @@
     if (a.type === 'ask') { ask(a.text); return; }
     reply(r.say);
   }
+  /** The quick ones, with nothing to say: play controls, and on the laptop volume, skipping and the like. */
+  function actNow(a) { if (a.type === 'media') GH.media(a.action); else if (LAP) window.Laptop.cmd(a.c); }
   /** Anything the TV cannot do itself goes to Ascend's Jarvis (and from there to Muse). */
   function ask(text) {
     loadPrefs(); // the phone page may have just set the Ascend address or key
@@ -910,8 +920,10 @@
     if (!window.Relay) return;
     var installed = [];
     try { installed = JSON.parse(GH.installed()); } catch (e) { installed = []; }
-    Relay.push({ label: pref('tv.name', 'Glass Home'), screen: top(), tv: GH.tvState ? GH.tvState() : '', log: J.log.slice(-14), anilist: pref('anilist.user', ''), stremio: !!pref('stremio.key', ''),
-      apps: (live.apps || []).map(function (a) { return { id: a.id, label: a.label }; }), installed: installed, apkPage: GH.apkPage() });
+    var s = { label: pref('tv.name', 'Glass Home'), kind: LAP ? 'laptop' : 'tv', screen: top(), tv: GH.tvState ? GH.tvState() : '', log: J.log.slice(-14), anilist: pref('anilist.user', ''), stremio: !!pref('stremio.key', ''),
+      apps: (live.apps || []).map(function (a) { return { id: a.id, label: a.label }; }), installed: installed, apkPage: GH.apkPage() };
+    if (LAP) Object.assign(s, window.Laptop.state());
+    Relay.push(s);
   }
   function relayCmd(c) {
     resetIdle();
@@ -945,15 +957,16 @@
     } else if (c.t === 'screen' && c.name === 'stremio-link') {
       GH.showMe();
       setTimeout(function () { go('expanded', 'stremio'); }, 400);
-    }
+    } else if (LAP) window.Laptop.cmd(c); // pointer, seek, volume, links: only the laptop has them
   }
   function relayStart() {
     if (!window.Relay) return;
     loadPrefs();
-    Relay.start({ url: pref('ascend.url', ''), key: pref('ascend.key', ''), onCmd: relayCmd,
-      onChange: function () { if (top() === 'jarvis') J.enter(); relayPushAll(); } });
+    var o = { url: pref('ascend.url', ''), key: pref('ascend.key', ''), onCmd: relayCmd,
+      onChange: function () { if (top() === 'jarvis') J.enter(); relayPushAll(); if (LAP) window.Laptop.linkChanged(); } };
+    if (LAP) window.Laptop.link(o); else Relay.start(o);
   }
-  setTimeout(relayStart, 2500);
+  setTimeout(relayStart, LAP ? 300 : 2500);
   setInterval(function () { if (window.Relay && Relay.state === 'paired') relayPushAll(); }, 60000);
 
   // ---- Command Center ---------------------------------------------------------------------------
@@ -1055,6 +1068,7 @@
     try { s = JSON.parse(GH.wifiStatus()); } catch (e) { return; }
     var b = $('netBanner');
     b.hidden = !!s.connected;
+    if (LAP) { if (!s.connected) b.textContent = 'No internet. Join the Wi-Fi on the laptop and Glass Home carries on by itself.'; return; }
     if (!s.connected) {
       b.innerHTML = 'No Wi-Fi. Turn on your phone\'s hotspot' + (s.hotspot ? ' <b>' + esc(s.hotspot) + '</b>' : '') +
         ' and Glass Home joins it by itself.' + (s.hotspot ? '' : '<br>Do this once at home: phone page, Wi-Fi, Remember my hotspot.');
@@ -1382,6 +1396,9 @@
       return '<div class="opt' + (T.area === 'pane' && n === T.idx ? ' focus' : '') + '">' + (r.img ? '<img src="' + esc(r.img) + '" alt="">' : '')
         + '<span style="flex:1;min-width:0"><b>' + esc(r.b) + '</b>' + (r.s ? '<small>' + esc(r.s) + '</small>' : '') + '</span><span class="val">' + esc(r.val || '') + '</span></div>';
     }).join('');
+    // a long list (Apps) runs off the bottom: slide it so the focused row stays in view
+    var f = $('setPane').querySelector('.opt.focus');
+    $('setPane').style.transform = 'translateY(' + -Math.max(0, f ? f.offsetTop + f.offsetHeight - 860 : 0) + 'px)';
   };
   T.enter = function () { T.area = 'nav'; T.idx = 0; T.render(); };
   T.resume = function () { loadPrefs(); T.render(); };
@@ -1400,8 +1417,92 @@
     T.render();
   };
 
+  // ---- mouse (the laptop version: its touchpad, a mouse, or the phone's touchpad) -----------------------
+  // hit(target) moves the focus to what is under the pointer and says whether that was something to press.
+  function kids(id) { return Array.prototype.slice.call($(id).children); }
+  function under(t, list) { for (var i = 0; i < list.length; i++) if (list[i].contains(t)) return i; return -1; }
+  H.hit = function (t) {
+    if ($('ccBtn').contains(t)) { H.area = 'cc'; H.paint(); return true; }
+    if ($('phoneBtn').contains(t)) { H.area = 'phone'; H.paint(); return true; }
+    var i = under(t, tiles());
+    if (i < 0 || H.items[i].kind === 'sep') return false;
+    if (H.area !== 'dock' || H.idx !== i) { H.area = 'dock'; H.idx = i; H.paint(); }
+    return true;
+  };
+  A.hit = function (t) {
+    var i = $('ambJarvis').contains(t) ? A.keys.length : under(t, kids('chips'));
+    if (i < 0) return false;
+    if (A.idx !== i) { A.idx = i; A.paint(); }
+    return true;
+  };
+  A.blank = function () { go('home'); };
+  E.hit = function (t) { return $('expPanel').contains(t); };
+  E.blank = back;
+  J.blank = back;
+  C.hit = function (t) {
+    var i = under(t, kids('ccGrid').concat(kids('ccSq')));
+    if (i < 0) return false;
+    if (C.idx !== i) { C.idx = i; C.paint(); }
+    return true;
+  };
+  C.blank = back;
+  F.hit = function (t, press) {
+    var i = under(t, kids('fyRow'));
+    if (i >= 0) { if (F.area !== 'row' || F.idx !== i) { F.area = 'row'; F.idx = i; F.paint(); } return true; }
+    if ($('fyPlay').contains(t) || (press && t === $('fyPoster'))) { F.area = 'play'; F.paint(); return true; }
+    if ($('fyWant').contains(t)) { F.area = 'want'; F.paint(); return true; }
+    if (!press) return false;
+    var c = t.closest && t.closest('#fyCats b'), g = t.closest && t.closest('#fyWheel .g');
+    if (c) F.setCat(c.getAttribute('data-c'));
+    if (g && !g.classList.contains('cur')) F.turn(g.offsetTop < 248 ? -1 : 1);
+    return false;
+  };
+  T.hit = function (t, press) {
+    var o = t.closest && t.closest('#setPane .opt'), i;
+    if (o) {
+      i = Array.prototype.indexOf.call($('setPane').querySelectorAll('.opt'), o);
+      if (T.area !== 'pane' || T.idx !== i) { T.area = 'pane'; T.idx = i; T.render(); }
+      return true;
+    }
+    i = under(t, kids('setNav'));
+    if (press && i >= 0) { T.area = 'nav'; T.idx = 0; T.sec = i; T.render(); }
+    return false;
+  };
+  if (LAP) {
+    var mouseT = 0, hoverAt = 0;
+    document.addEventListener('mousemove', function (e) {
+      if (e.isTrusted) { // the laptop's own mouse: show the arrow for a moment (the phone's pointer draws itself)
+        document.documentElement.classList.add('mouse');
+        clearTimeout(mouseT);
+        mouseT = setTimeout(function () { document.documentElement.classList.remove('mouse'); }, 2500);
+      }
+      if (Date.now() - hoverAt < 50 || !stage.contains(e.target)) return;
+      hoverAt = Date.now();
+      var s = S[top()];
+      if (s && s.hit && s.hit(e.target, false)) resetIdle();
+    });
+    stage.addEventListener('click', function (e) {
+      var s = S[top()];
+      resetIdle();
+      if (!s || !s.hit) { if (s && s.blank) s.blank(e.target); return; }
+      if (s.hit(e.target, true)) key('ok'); else if (s.blank && !(s === F || s === T)) s.blank(e.target);
+    });
+    var wheelAt = 0;
+    stage.addEventListener('wheel', function (e) {
+      if (Date.now() - wheelAt < 140) return;
+      wheelAt = Date.now();
+      var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, side = top() === 'home' || top() === 'foryou' || top() === 'ambient';
+      key(d > 0 ? (side ? 'right' : 'down') : (side ? 'left' : 'up'));
+    }, { passive: true });
+  }
+
   // ---- native hooks -----------------------------------------------------------------------------
   window.UI = {
+    // for the laptop version's own files (laptop/web/laptop.js)
+    kit: { S: S, I: I, ico: ico, esc: esc, pref: pref, setPref: setPref, loadPrefs: loadPrefs, toast: toast, top: top, live: live, cyc: cyc, status: status, sleepLabel: sleepLabel,
+      pushAll: relayPushAll, frostAll: frostAll, resetIdle: resetIdle, CHIP_DEFS: CHIP_DEFS, glyph: glyph },
+    cmd: relayCmd,
+    toast: toast,
     key: key,
     back: back,
     go: function (name, arg) { if (S[name]) go(name, arg); },
@@ -1420,8 +1521,20 @@
       text = String(text || '').trim();
       if (!text) return;
       if (front && top() === 'jarvis') { side = false; J.hear(text); return; }
-      // Nothing playing: the orb on screen grows into the big Jarvis screen.
       var playing = GH.playing ? GH.playing() : false;
+      if (LAP && !front) {
+        // Another site is on screen. "Pause", "louder", "skip intro" just happen; anything else is answered small in
+        // the corner, over the page, with the video paused meanwhile.
+        var quick = Brain.parse(text, { apps: live.apps, lap: true });
+        if (/^(media|lap)$/.test((quick.act || {}).type)) { logLine('you', text); GH.panel('note', quick.say || text); actNow(quick.act); return; }
+        if (GH.panel('you', text)) {
+          side = true; resumeAfter = playing;
+          if (playing) GH.media('pause');
+          J.hear(text);
+          return;
+        }
+      }
+      // Nothing playing: the orb on screen grows into the big Jarvis screen.
       if (!playing || !GH.panel || !GH.panel('you', text)) {
         side = false; resumeAfter = false;
         var o = front ? orbOrigin() : { x: 1830, y: 990 };
@@ -1449,6 +1562,7 @@
   };
 
   // ---- start ----------------------------------------------------------------------------------
+  if (LAP) window.Laptop.start(window.UI.kit); // its own tiles, settings and wording
   H.build();
   go('home');
   tick();

@@ -1,0 +1,64 @@
+/* The laptop version's own parts (laptop.js, player.js). Same glass as the rest of Glass Home (style.css). */
+html.mouse, html.mouse body { cursor: default; }
+html.mouse #stage button, html.mouse .tile, html.mouse .opt, html.mouse .ni, html.mouse .chip, html.mouse #fyRow img, html.mouse #fyCats b { cursor: pointer; }
+a { color: #7dd3fc; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------- start panel ---------- */
+#lapStart { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s linear .35s; background: rgba(2,4,10,.5); cursor: pointer; }
+#lapStart.on { opacity: 1; visibility: visible; transition: opacity .2s; }
+#lapStart .card { display: flex; gap: 56px; align-items: center; padding: 52px 60px; border-radius: 48px; background-image: linear-gradient(135deg, rgba(24,28,40,.82), rgba(10,12,20,.9)); border: 1px solid rgba(255,255,255,.22);
+  box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3), 0 40px 90px -20px rgba(0,0,0,.8); transform: translateY(14px) scale(.98); transition: transform .45s var(--ease-spring); max-width: 1500px; }
+#lapStart.on .card { transform: none; }
+#lapStart h1 { margin: 10px 0 0; font-weight: 800; font-size: 54px; letter-spacing: -.02em; }
+#lapStart ul { list-style: none; margin: 34px 0 0; padding: 0; display: flex; flex-direction: column; gap: 22px; width: 760px; }
+#lapStart li { display: grid; grid-template-columns: 22px 130px 1fr; gap: 20px; align-items: baseline; font-size: 25px; line-height: 1.4; }
+#lapStart li i { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.35); align-self: start; margin-top: 10px; }
+#lapStart li.ok i { background: #34d399; }
+#lapStart li.todo i { background: #fbbf24; }
+#lapStart li b { font-weight: 800; }
+#lapStart li span { color: rgba(255,255,255,.78); }
+#lapStart .go { margin-top: 40px; display: inline-flex; align-items: center; gap: 16px; padding: 22px 46px; border-radius: 999px; background: #fff; color: #06070d; font-weight: 800; font-size: 30px; cursor: pointer; }
+#lapStart .or { margin-left: 24px; font-size: 22px; color: rgba(255,255,255,.6); }
+#stQr { text-align: center; font-size: 22px; color: rgba(255,255,255,.75); }
+#stQr img { display: block; width: 300px; height: 300px; padding: 18px; border-radius: 28px; background: #fff; margin: 0 auto 16px; image-rendering: pixelated; }
+#stQr b { display: block; font-family: 'Outfit', sans-serif; font-weight: 500; font-size: 46px; letter-spacing: .16em; color: #fff; margin-top: 6px; }
+#stQr[hidden] { display: none; }
+
+/* ---------- black screen, "open elsewhere", volume ---------- */
+#lapOff { position: fixed; inset: 0; z-index: 90; background: #000; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s linear .6s; }
+#lapOff.on { opacity: 1; visibility: visible; transition: opacity .6s; }
+#lapElse { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(2,4,10,.94); font-size: 26px; text-align: center; line-height: 1.6; cursor: pointer; }
+#lapElse.on { display: grid; }
+#lapOsd { position: absolute; left: 50%; bottom: 250px; z-index: 30; width: 520px; margin-left: -260px; padding: 20px 32px; border-radius: 34px; background: rgba(14,16,24,.86); border: 1px solid rgba(255,255,255,.2); opacity: 0; transform: translateY(18px); transition: opacity .2s, transform .28s var(--ease-spring); pointer-events: none; }
+#lapOsd.show { opacity: 1; transform: none; }
+#lapOsd div { display: flex; justify-content: space-between; font-weight: 700; font-size: 25px; }
+#lapOsd span { color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; }
+#lapOsd i { display: block; height: 7px; margin-top: 14px; border-radius: 9px; background: rgba(255,255,255,.22); overflow: hidden; }
+#lapOsd u { display: block; height: 100%; border-radius: 9px; background: #fff; transition: width .15s; }
+
+/* ---------- player ---------- */
+#player { background: #000; }
+#player .bg { opacity: .9; transform: scale(1.06); }
+#player .dim { position: absolute; inset: 0; background: rgba(2,4,10,.55); }
+#player h2 { position: absolute; left: 100px; top: 84px; margin: 0; font-weight: 800; font-size: 50px; letter-spacing: -.02em; }
+#plHint { position: absolute; left: 100px; top: 160px; width: 520px; font-size: 23px; line-height: 1.5; color: rgba(255,255,255,.65); }
+#player .lists { position: absolute; left: 700px; top: 84px; width: 1120px; height: 960px; overflow: hidden; padding: 4px 20px; margin-left: -20px; }
+#plList { transition: transform .25s var(--ease-out); }
+#plList .opt { margin-top: 12px; padding: 20px 30px; border-radius: 30px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); transition: background .2s, transform .25s var(--ease-spring); }
+#plList .opt b { display: block; font-weight: 700; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plList .opt small { display: block; font-size: 19px; color: rgba(255,255,255,.55); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plList .opt.focus { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.4); transform: scale(1.012); }
+#plStage { position: absolute; inset: 0; background: #000; display: none; }
+#player.playing #plStage { display: block; }
+#plStage video, #plStage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain; }
+#plStage video::cue { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 44px; background: rgba(0,0,0,.55); }
+#plBar { position: absolute; left: 96px; right: 96px; bottom: 64px; padding: 24px 34px 28px; border-radius: 34px; background: rgba(12,14,22,.78); border: 1px solid rgba(255,255,255,.18); opacity: 0; transform: translateY(20px); transition: opacity .25s, transform .3s var(--ease-out); display: none; }
+#player.playing #plBar { display: block; }
+#plBar.on { opacity: 1; transform: none; }
+#plBar div { display: flex; justify-content: space-between; gap: 40px; font-size: 27px; font-weight: 700; }
+#plTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plTime { flex: none; font-weight: 500; color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
+#plBar i { display: block; height: 8px; margin-top: 18px; border-radius: 9px; background: rgba(255,255,255,.2); overflow: hidden; }
+#plFill { display: block; height: 100%; width: 0; background: #fff; border-radius: 9px; }
+
+@media (prefers-reduced-motion: reduce) { #lapStart .card, #lapOsd, #plBar { transition-duration: .01s; } }

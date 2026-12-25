@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass Home: add the add-on</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<!-- How to add the Chrome add-on. Chrome only allows that by hand, so this page is the picture guide for it. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #02040a radial-gradient(ellipse at 50% -20%, rgba(56,189,248,.18), transparent 60%) no-repeat; color: #fff; font: 500 18px/1.55 'Plus Jakarta Sans', system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 48px 28px 90px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+h1 { font-size: clamp(30px, 4.4vw, 44px); line-height: 1.12; letter-spacing: -.02em; margin: 26px 0 10px; font-weight: 800; }
+p { margin: 0; color: rgba(255,255,255,.76); }
+.state { display: inline-flex; align-items: center; gap: 10px; padding: 9px 18px; border-radius: 999px; background: rgba(251,191,36,.14); border: 1px solid rgba(251,191,36,.4); font-size: 15px; font-weight: 700; }
+.state i { width: 10px; height: 10px; border-radius: 50%; background: #fbbf24; }
+.state.on { background: rgba(52,211,153,.14); border-color: rgba(52,211,153,.5); }
+.state.on i { background: #34d399; }
+a { color: #7dd3fc; }
+ol { list-style: none; margin: 34px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+li { display: grid; grid-template-columns: 46px 1fr; gap: 18px; padding: 24px 26px; border-radius: 26px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.12); }
+li > b { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #06070d; font-weight: 800; font-size: 19px; }
+li h2 { margin: 4px 0 4px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+.btn { display: inline-block; margin-top: 14px; padding: 13px 26px; border: 0; border-radius: 999px; background: #fff; color: #06070d; font: 800 17px 'Plus Jakarta Sans', system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.btn.soft { background: rgba(255,255,255,.14); color: #fff; }
+.btn:hover { background: #e0f2fe; color: #06070d; }
+.btn:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }
+code { padding: 3px 10px; border-radius: 9px; background: rgba(255,255,255,.12); font: 600 16px ui-monospace, Consolas, monospace; user-select: all; }
+.pic { margin-top: 16px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.14); background: #1f2023; font: 500 14px 'Segoe UI', system-ui, sans-serif; color: #e3e3e3; }
+.pic .bar { display: flex; align-items: center; gap: 14px; padding: 12px 18px; background: #292a2d; }
+.pic .bar span { flex: 1; font-size: 16px; }
+.pic .tog { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-radius: 9px; box-shadow: 0 0 0 2.5px #67e8f9; }
+.pic .tog u { width: 34px; height: 20px; border-radius: 99px; background: #a8c7fa; position: relative; }
+.pic .tog u::after { content: ''; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #062e6f; }
+.pic .btns { display: flex; gap: 12px; padding: 14px 18px 18px; }
+.pic .btns span { padding: 8px 16px; border-radius: 99px; border: 1px solid #5f6368; color: #a8c7fa; }
+.pic .btns span.hot { box-shadow: 0 0 0 2.5px #67e8f9; }
+.more { margin-top: 30px; }
+.more h2 { font-size: 20px; margin: 26px 0 6px; }
+@media (max-width: 560px) { li { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="./">Back to Glass Home</a><span class="state" id="state" role="status"><i></i><span>Add-on not added yet</span></span></div>
+  <h1 id="head">Add the Glass Home add-on.</h1>
+  <p id="lead">Once, about a minute. It is what lets your phone run Netflix, YouTube, Stremio and any other site on the TV.</p>
+  <ol id="steps">
+    <li><b>1</b><div><h2>Download it</h2><p>A small zip file. Leave it in Downloads.</p><a class="btn" href="glass-home-remote.zip" download>Download the add-on</a></div></li>
+    <li><b>2</b><div><h2>Unpack it</h2><p>Open Downloads, right-click <code>glass-home-remote</code>, choose Extract All, then Extract. Keep the folder: Chrome runs the add-on from there.</p></div></li>
+    <li><b>3</b><div><h2>Open Chrome's extensions page</h2><p>Paste <code>chrome://extensions</code> into the address bar of a new tab. Switch on Developer mode, top right.</p><button class="btn soft" id="copy">Copy the address</button>
+      <div class="pic" aria-hidden="true"><div class="bar"><span>Extensions</span><div class="tog">Developer mode<u></u></div></div><div class="btns"><span class="hot">Load unpacked</span><span>Pack extension</span><span>Update</span></div></div></div></li>
+    <li><b>4</b><div><h2>Load it</h2><p>Click Load unpacked and choose the folder you extracted (<code>glass-home-remote</code>). This page turns green when it works.</p></div></li>
+  </ol>
+  <div class="more">
+    <h2>Good to know</h2>
+    <p>Leave Developer mode on: Chrome switches the add-on off with it. It only acts in tabs Glass Home itself opened, never in your other tabs, and it sends nothing anywhere except to Glass Home. To remove it: chrome://extensions, Remove.</p>
+    <h2>Already added, but still yellow here?</h2>
+    <p>Reload this page once. If it was updated, press the round arrow on its card on the extensions page.</p>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); }, on = false, want = '';
+  fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) { want = v.addon; }).catch(function () { /* offline: any version will do */ });
+  function hi() { window.postMessage({ glassPage: { m: 'hi' } }, location.origin); }
+  window.addEventListener('message', function (e) {
+    if (e.source !== window || !e.data || !e.data.glassExt || e.data.glassExt.m !== 'hello') return;
+    var have = e.data.glassExt.version, old = want && have && have !== want;
+    if (on && !old) return;
+    on = true;
+    $('state').className = old ? 'state' : 'state on';
+    $('state').lastElementChild.textContent = old ? 'Version ' + have + ' is on, ' + want + ' is out' : 'The add-on is on';
+    $('head').textContent = old ? 'There is a newer add-on.' : 'The add-on is on.';
+    $('lead').innerHTML = old ? 'Do the same steps again and let Windows replace the files, then press the round arrow on the add-on\u2019s card.' : 'All done. <a href="./">Open Glass Home</a>, or press its button next to the address bar: with a TV plugged in, it opens there.';
+    $('steps').style.display = old ? '' : 'none';
+  });
+  $('copy').onclick = function () { var b = this; navigator.clipboard.writeText('chrome://extensions').then(function () { b.textContent = 'Copied. Paste it in a new tab'; }, function () { b.textContent = 'Type chrome://extensions in a new tab'; }); };
+  hi(); setInterval(function () { if (!on) hi(); }, 1500);
+})();
+</script>
+</body>
+</html>

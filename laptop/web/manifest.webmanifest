@@ -1,0 +1,16 @@
+{
+  "name": "Glass Home",
+  "short_name": "Glass Home",
+  "description": "Your TV home on any screen this laptop is plugged into, run from your phone.",
+  "id": "/tv/home/",
+  "start_url": "/tv/home/",
+  "scope": "/tv/home/",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#02040a",
+  "theme_color": "#02040a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

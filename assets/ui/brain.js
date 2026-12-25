@@ -54,11 +54,38 @@
     return v > 0 && v <= 600 ? v : null;
   }
 
-  /** {say, act:{type,...}}. act.type: open, screen, media, sleep, timer, memory, speed, info, ask. */
+  // Things only the laptop version can do (commands for laptop/web/laptop.js): volume to a number, skipping by time,
+  // skip intro, captions, full screen, back.
+  function laptopWords(t) {
+    function lap(c, say) { return { say: say, act: { type: 'lap', c: c } }; }
+    var n = t.match(/\b(\d{1,3})\b/), v;
+    if (/\b(volume|sound)\b/.test(t) || /^(it )?(louder|quieter|softer|mute|unmute)( it| please)?$/.test(t)) {
+      if (n && +n[1] <= 100 && !/\bby\b/.test(t)) return lap({ t: 'vol', v: +n[1] }, 'Volume ' + n[1] + '.');
+      if (/\b(full|max|maximum)\b/.test(t)) return lap({ t: 'vol', v: 100 }, 'Full volume.');
+      if (/\b(mute|unmute|off)\b/.test(t)) return lap({ t: 'key', k: 'mute' }, /\bunmute\b/.test(t) ? 'Sound on.' : 'Muted.');
+      if (/\b(up|louder|raise|increase|higher|more)\b/.test(t)) return lap({ t: 'vol', by: 15 }, 'Louder.');
+      if (/\b(down|quieter|softer|lower|decrease|reduce|less)\b/.test(t)) return lap({ t: 'vol', by: -15 }, 'Quieter.');
+    }
+    if ((v = t.match(/^(skip|go|jump|move|fast ?forward|rewind)?( (it|this|me))? ?(ahead|forwards?|back|backwards?)?( by)? (\d{1,3}|a|one|two|three|five|ten|thirty) (second|sec|minute|min)s?( (ahead|forwards?|back|backwards?))?$/))) {
+      var num = /^\d+$/.test(v[6]) ? +v[6] : NUM[v[6]], s = num * (/^m/.test(v[7]) ? 60 : 1), back = /\b(back|backwards?|rewind)\b/.test(t);
+      return lap({ t: 'media', a: 'by', s: back ? -s : s }, (back ? 'Back ' : 'Ahead ') + num + ' ' + (/^m/.test(v[7]) ? 'minute' : 'second') + (num === 1 ? '' : 's') + '.');
+    }
+    if (/^(skip|press skip)( (the|this))?( (intro|introduction|recap|credits|opening|ending|ads?|advert|preview))?$/.test(t) && t !== 'skip') return lap({ t: 'media', a: 'skip' }, 'Skipping.');
+    if (/^(play |go to )?(the )?next (episode|one|video)$/.test(t)) return { say: 'Next.', act: { type: 'media', action: 'next' } };
+    if (/^(turn |switch )?(the )?(subtitles?|captions?|cc)( (on|off))?$|^(turn|switch) (on|off) (the )?(subtitles?|captions?)$/.test(t)) return lap({ t: 'media', a: 'cc' }, 'Subtitles.');
+    if (/^(make it |go )?(full ?screen|big(ger)?)$|^(exit|leave) full ?screen$/.test(t)) return lap({ t: 'media', a: 'fill' }, 'Full screen.');
+    if (/^(go )?back$/.test(t)) return lap({ t: 'key', k: 'back' }, '');
+    if (/^(close|quit|exit)( (it|this|that|the (tab|app|site|page)))$/.test(t)) return lap({ t: 'tab', a: 'close' }, 'Closed.');
+    return null;
+  }
+
+  /** {say, act:{type,...}}. act.type: open, screen, media, sleep, timer, memory, speed, info, ask; lap on the laptop. */
   Brain.parse = function (text, ctx) {
     ctx = ctx || {};
     var t = clean(text);
     if (!t) return { say: '', act: { type: 'none' } };
+
+    if (ctx.lap) { var lap = laptopWords(t); if (lap) return lap; }
 
     if (/^(pause|stop|pause (it|this|the tv|the video))$/.test(t)) return { say: 'Paused.', act: { type: 'media', action: 'pause' } };
     if (/^(play|resume|continue|unpause|play it)$/.test(t)) return { say: 'Playing.', act: { type: 'media', action: 'play' } };
