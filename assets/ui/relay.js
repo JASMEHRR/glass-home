@@ -11,7 +11,7 @@
   // Ascend's public web config (not secret: the same values Ascend's own site ships).
   var CFG = {"apiKey": "AIzaSyCD72xKQAPXBJl3uO783CL-sbRCScK77fE", "authDomain": "ascend-57d4e.firebaseapp.com", "projectId": "ascend-57d4e", "storageBucket": "ascend-57d4e.firebasestorage.app", "messagingSenderId": "632580482199", "appId": "1:632580482199:web:3f071f1be50afcfb1db5d2"};
   var R = { state: 'off', code: '', uid: '' };
-  var db = null, stateRef = null, unsub = null, pending = null, pushT = 0, retryT = 0, opts = null;
+  var db = null, stateRef = null, unsub = null, pending = null, pushT = 0, retryT = 0, opts = null, soon = false;
 
   function post(path, body) {
     return root.Data.get(opts.url.replace(/\/+$/, '') + path, JSON.stringify(body), 0).then(function (t) { return JSON.parse(t); });
@@ -125,14 +125,19 @@
   R.push = function (s) {
     if (R.onPush) R.onPush(s); // the laptop's direct link gets it at once
     pending = Object.assign(pending || {}, s);
-    if (!stateRef || pushT) return;
-    pushT = setTimeout(function () {
-      pushT = 0;
-      var out = pending; pending = null;
-      out.seen = root.firebase.firestore.FieldValue.serverTimestamp();
-      stateRef.set(out, { merge: true }).catch(function (e) { console.warn('relay state failed: ' + e); });
-    }, 500);
+    if (!stateRef) return;
+    // The laptop's page is hidden while a film covers it, and Chrome may sit on a hidden page's timers for a minute:
+    // there it goes out at once (whatever this same moment still adds goes along), waiting timer or not.
+    if (opts.app && document.hidden) { if (!soon) { soon = true; Promise.resolve().then(write); } return; }
+    if (!pushT) pushT = setTimeout(write, 500);
   };
+  function write() {
+    clearTimeout(pushT); pushT = 0; soon = false;
+    if (!pending || !stateRef) return;
+    var out = pending; pending = null;
+    out.seen = root.firebase.firestore.FieldValue.serverTimestamp();
+    stateRef.set(out, { merge: true }).catch(function (e) { console.warn('relay state failed: ' + e); });
+  }
 
   root.Relay = R;
 })(window);

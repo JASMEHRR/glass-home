@@ -15,7 +15,7 @@ const shot = (n) => W.screenshot({ path: T.SCRATCH + '/b-' + n + '.png' });
 
 await step('the page finds the add-on', async () => {
   await until('hello', () => H.evaluate(() => GH.ext.on), 5000);
-  ok('add-on says hello with its version', (await H.evaluate(() => GH.ext.version)) === '1.0.0');
+  ok('add-on says hello with its version', (await H.evaluate(() => GH.ext.version)) === (await (await fetch(T.BASE + '/tv/home/version.json')).json()).addon);
   await H.keyboard.press('Enter'); await sleep(400);
   ok('start panel closes on a key', !(await H.evaluate(() => document.getElementById('lapStart').classList.contains('on'))));
 });

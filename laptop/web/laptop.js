@@ -22,24 +22,49 @@
   }
   L.state = function () {
     return { now: Date.now(), ext: Ext.on, extV: Ext.version || '', front: watching() ? 'watch' : kit ? kit.top() : 'home', app: watching() ? Ext.label : '', appId: watching() ? Ext.app : '', mode: watching() ? Ext.mode || 'web' : '', media: mediaNow(), vol: vol, muted: muted, off: isOff,
-      tabs: Ext.tabs || [], field: watching() ? Ext.field || null : null, tvOut: Ext.display && Ext.display.tv ? Ext.display.name + ' ' + Ext.display.w + 'x' + Ext.display.h : '', full: isFull(),
+      tabs: Ext.tabs || [], field: watching() ? Ext.field || null : null, tvOut: Ext.display && Ext.display.tv ? Ext.display.name + ' ' + Ext.display.w + 'x' + Ext.display.h : '', full: isFull(), batt: batt,
       set: { fill: fillPref, autoTv: autoTv, voice: prefs().voice !== 'off' }, hidden: GH.allApps().filter(function (a) { return a.hidden; }).map(function (a) { return a.id; }) };
   };
   /** The parts that hardly ever change: sent with the full state only (app.js, every minute and on changes). */
   L.more = function () { return { all: GH.allApps().map(function (a) { return { id: a.id, label: a.label }; }) }; };
   // The direct link gets every change at once. Firestore gets the ones worth writing down: what is playing, not
   // each second of it (the phone counts those itself).
-  var wrote = '', wroteAt = 0, writeT = 0;
+  var wrote = '', wroteAt = 0, writeT = 0, writeAt = 0;
+  function gist(s) {
+    var m = s.media, b = s.batt;
+    return JSON.stringify([s.front, s.app, s.vol, s.muted, s.off, s.ext, s.tabs, s.field, s.full, s.tvOut, b && [b.on, b.p <= 30 && Math.ceil(b.p / 5)], m && [m.title, m.paused, m.skip, m.next, m.cc, m.rate, m.live, m.d]]);
+  }
   function tellPhone() {
     if (!kit) return;
-    var s = L.state();
+    var s = L.state(), m = s.media;
     if (host) host.state(s);
-    var m = s.media, sig = JSON.stringify([s.front, s.app, s.vol, s.muted, s.off, s.ext, s.tabs, s.field, s.full, s.tvOut, m && [m.title, m.paused, m.skip, m.next, m.cc, m.rate, m.live, m.d]]);
-    clearTimeout(writeT);
-    var due = sig !== wrote ? 0 : m && !m.paused && !phones ? 20000 - (Date.now() - wroteAt) : -1;
-    if (due < 0) return;
-    writeT = setTimeout(function () { wrote = sig; wroteAt = Date.now(); if (window.Relay) { L.quiet = true; Relay.push(L.state()); L.quiet = false; } }, due ? Math.max(due, 1000) : 250);
+    var due = gist(s) !== wrote ? 250 : m && !m.paused && !phones ? Math.max(1000, 20000 - (Date.now() - wroteAt)) : 0;
+    if (!due) { clearTimeout(writeT); writeT = 0; return; }
+    if (document.hidden && Date.now() - wroteAt > 900 && (due === 250 || (writeT && Date.now() >= writeAt))) { write(); return; } // hidden: do not count on a timer
+    // One on its way stays on its way and takes the newest state along. Starting over with every change would put it
+    // off for good: behind a site this page is hidden, its timers run once a second, and so do the news of a film.
+    if (writeT && writeAt <= Date.now() + due) return;
+    clearTimeout(writeT); writeAt = Date.now() + due; writeT = setTimeout(write, due);
   }
+  function write() {
+    var now = L.state();
+    clearTimeout(writeT); writeT = 0; wrote = gist(now); wroteAt = Date.now();
+    if (window.Relay) { L.quiet = true; Relay.push(now); L.quiet = false; }
+  }
+
+  // ---- battery: a socket next to a hotel TV is rare --------------------------------------------------------------
+  var batt = null;
+  /** A line on whatever is on the TV now: Glass Home, or the site over it. */
+  function note(text) { if (watching()) GH.toExt({ m: 'panel', kind: 'note', text: text }); else if (kit) kit.toast(text, 6000); }
+  if (navigator.getBattery) navigator.getBattery().then(function (b) {
+    function now() {
+      var was = batt;
+      batt = { p: Math.round(b.level * 100), on: b.charging };
+      if (!batt.on && batt.p <= 15 && was && (was.on || was.p > 15 || (was.p > 7 && batt.p <= 7))) note('The laptop is at ' + batt.p + '%. Plug it in.');
+      tellPhone();
+    }
+    b.addEventListener('levelchange', now); b.addEventListener('chargingchange', now); now();
+  }).catch(function () { /* a computer without one */ });
 
   // ---- the add-on speaking (bridge.js keeps Ext up to date) ------------------------------------------------------
   L.ext = function (m) {
@@ -205,6 +230,7 @@
     opts = o; o.app = 'gh-tv'; // its own sign-in: Ascend in this browser stays signed in as you
     o.onCmd = fromPhone;
     if (!host && window.Link) {
+      Link.awake();
       host = Link.host({ reply: function (a) { a.at = Date.now(); Relay.push({ rtc: a }); }, onCmd: fromPhone, hello: function () { return Object.assign({}, full, L.state()); },
         onUp: function (n) { phones = n; paintStart(); if (kit.top() === 'command') kit.S.command.render(); } });
       Relay.onPush = function (s) { if (!s.rtc) { Object.assign(full, s); if (!L.quiet) host.state(s); } };

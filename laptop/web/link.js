@@ -142,5 +142,29 @@
     };
   };
 
+  /** Keeps this page's timers running while something covers it: Chrome runs a hidden page's timers once a minute after
+      five minutes, unless the page holds an open data channel. So it holds one, to itself; nothing leaves the laptop. */
+  Link.awake = function () {
+    var a = null, b = null, t = 0;
+    function noop() { /* a late address, or a closed end */ }
+    function end() { [a, b].forEach(function (p) { if (!p) return; p.onicecandidate = p.onconnectionstatechange = null; try { p.close(); } catch (e) { noop(); } }); a = b = null; }
+    function again() { end(); clearTimeout(t); t = setTimeout(start, 10000); }
+    function start() {
+      clearTimeout(t); end();
+      if (!root.RTCPeerConnection) return;
+      try { a = new RTCPeerConnection(); b = new RTCPeerConnection(); } catch (e) { return; }
+      var x = a, y = b, d = x.createDataChannel('self');
+      x.onicecandidate = function (e) { if (e.candidate) y.addIceCandidate(e.candidate).catch(noop); };
+      y.onicecandidate = function (e) { if (e.candidate) x.addIceCandidate(e.candidate).catch(noop); };
+      x.onconnectionstatechange = function () { if (x === a && x.connectionState === 'failed') again(); };
+      d.onclose = function () { if (x === a) again(); };
+      x.createOffer().then(function (o) { return x.setLocalDescription(o); }).then(function () { return y.setRemoteDescription(x.localDescription); })
+        .then(function () { return y.createAnswer(); }).then(function (o) { return y.setLocalDescription(o); }).then(function () { return x.setRemoteDescription(y.localDescription); })
+        .catch(function () { if (x === a) again(); });
+    }
+    start();
+    root.addEventListener('online', start); // another network: the old addresses are gone
+  };
+
   root.Link = Link;
 })(window);

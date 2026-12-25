@@ -324,7 +324,17 @@ chrome.system.display.onDisplayChanged.addListener(() => {
   shownT = setTimeout(async () => { // Windows reports several changes while it sorts the screens out
     await load();
     const d = await screens(), t = await homeTab(), had = S.tv; S.tv = !!d.tv; save();
-    if (d.tv && !had) { if (t) { await toTv(t.windowId); toHome({ m: 'plugged', on: true }); } else if (S.autoTv) await openHome(); }
+    if (d.tv && !had) {
+      if (t) {
+        // whatever else was open in that window (your mail) stays off the TV
+        const [on] = await quiet(chrome.tabs.query({ active: true, windowId: t.windowId })) || [];
+        if (!on || (on.id !== t.id && !S.watch[on.id])) await quiet(chrome.tabs.update(t.id, { active: true }));
+        await toTv(t.windowId);
+        const w = S.front === 'watch' ? await quiet(chrome.tabs.get(S.cur)) : null;
+        if (w && w.windowId !== t.windowId) await toTv(w.windowId); // Glass Home as an installed app: sites are windows of their own
+        toHome({ m: 'plugged', on: true });
+      } else if (S.autoTv) await openHome();
+    }
     tellHome({ display: d.info });
   }, 1800);
 });

@@ -7,7 +7,7 @@ const require = createRequire('E:/imp/projects/watch-party/package.json');
 const { chromium, devices } = require('playwright-core');
 export const SCRATCH = 'E:/imp/scratch/glass', CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
+export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805, appwin: 8806, hidden: 8807 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
 const SITE = SCRATCH + '/site-' + PORT;
 
 let server = null;
@@ -28,6 +28,10 @@ export async function laptop({ addon = true, headless = true, size = { width: 12
   const ctx = await chromium.launchPersistentContext(prof, { executablePath: CHROME, headless, viewport: size, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions', '--enable-automation'],
     args: [...(headless ? ['--screen-info={1280x720}{1920x1080}'] : []), '--enable-unsafe-extension-debugging', '--no-first-run', '--mute-audio', '--autoplay-policy=user-gesture-required', ...args] });
   const errors = [];
+  // Playwright makes every tab count as the visible one. On a real laptop Glass Home is hidden while a site covers it,
+  // and Chrome treats hidden pages differently: be like the real one.
+  const real = (p) => p._connection.toImpl(p).delegate._mainFrameSession._client.send('Emulation.setFocusEmulationEnabled', { enabled: false }).catch(() => {});
+  ctx.on('page', real); ctx.pages().forEach(real);
   ctx.on('page', (p) => watch(p, 'laptop', errors));
   ctx.pages().forEach((p) => watch(p, 'laptop', errors));
   let sw = null;

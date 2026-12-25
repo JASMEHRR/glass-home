@@ -58,10 +58,13 @@ await step('sleep, screen off, TV plugged in', async () => {
   ok('power: black screen, film paused, home behind it', (await st()).off === true && (await st()).front === 'home' && (await H.evaluate(() => getComputedStyle(document.getElementById('lapOff')).opacity)) === '1');
   await cmd({ t: 'key', k: 'power' }); await sleep(300);
   ok('power again wakes it', (await st()).off === false);
+  const mail = await L.ctx.newPage(); await mail.goto(T.BASE + '/sites/small.html'); // you were on another tab when the cable went in
   await L.sw.evaluate(() => { self.screensTest.list = [self.screensTest.list[0], { id: '2', isEnabled: true, isInternal: false, name: 'HOTEL TV', bounds: { left: 1280, top: 0, width: 1920, height: 1080 } }]; self.screensTest.cbs.forEach((f) => f()); });
   await until('TV known', async () => /HOTEL TV/.test((await st()).tvOut || ''), 6000);
   const w = await L.sw.evaluate(async () => { const t = await chrome.tabs.get(S.home); return chrome.windows.get(t.windowId); });
   ok('Glass Home moves to the TV', w.left >= 1200, w);
+  ok('and it is Glass Home that shows, not the tab you were on', await L.sw.evaluate(async () => (await chrome.tabs.get(S.home)).active));
+  await mail.close();
 });
 await step('the add-on wakes up after sleeping', async () => {
   const cdp = await L.ctx.browser().newBrowserCDPSession();
