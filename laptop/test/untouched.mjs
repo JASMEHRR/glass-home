@@ -50,6 +50,7 @@ await step('a film with sound', async () => {
 await step('home and back to the film', async () => {
   await cmd({ t: 'key', k: 'home' }); await until('paused', async () => !(await look()).playing && (await st()).front === 'home', 4000);
   await cmd({ t: 'media', a: 'toggle' }); await until('plays again', async () => (await look()).playing && (await st()).front === 'watch', 4000); ok('plays on, with sound', !(await look()).muted, await look());
+  await cmd({ t: 'key', k: 'home' }); await cmd({ t: 'media', a: 'toggle' }); await until('and quickly', async () => (await look()).playing && (await st()).front === 'watch', 4000); ok('Home and Play in one breath', true);
 });
 await step('a film a site starts silently', async () => {
   await open('/sites/small.html?silent=1'); await until('sound', async () => { const v = await look(); return v.playing && !v.muted; }, 9000).catch(() => {});

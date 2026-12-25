@@ -17,7 +17,7 @@
   function mediaNow() {
     var m = L.nowMedia();
     if (!m) return null;
-    return { at: m.at || Date.now(), title: m.title || '', artist: m.artist || '', app: m.app || '', t: m.t || 0, d: m.d || 0, live: !!m.live, behind: m.behind || 0, paused: !!m.paused, rate: m.rate || 1, cc: !!m.cc,
+    return { at: m.at || Date.now(), title: m.title || '', artist: m.artist || '', app: m.app || '', t: m.t || 0, d: m.d || 0, live: !!m.live, behind: m.behind || 0, paused: !!m.paused, rate: m.rate || 1, ad: m.ad || 0, cc: !!m.cc,
       skip: m.skip || '', next: !!m.next, prev: !!m.prev, video: m.video !== false, art: /^https:/.test(m.art || '') ? m.art : '', filled: !!m.filled, big: !!m.big };
   }
   L.state = function () {
@@ -32,7 +32,7 @@
   var wrote = '', wroteAt = 0, writeT = 0, writeAt = 0;
   function gist(s) {
     var m = s.media, b = s.batt;
-    return JSON.stringify([s.front, s.app, s.vol, s.muted, s.off, s.ext, s.tabs, s.field, s.full, s.tvOut, b && [b.on, b.p <= 30 && Math.ceil(b.p / 5)], m && [m.title, m.paused, m.skip, m.next, m.cc, m.rate, m.live, m.d]]);
+    return JSON.stringify([s.front, s.app, s.vol, s.muted, s.off, s.ext, s.tabs, s.field, s.full, s.tvOut, b && [b.on, b.p <= 30 && Math.ceil(b.p / 5)], m && [m.title, m.paused, m.skip, m.next, m.cc, m.rate, m.live, m.d, !!m.ad]]);
   }
   function tellPhone() {
     if (!kit) return;

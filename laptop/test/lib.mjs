@@ -7,7 +7,7 @@ const require = createRequire('E:/imp/projects/watch-party/package.json');
 const { chromium, devices } = require('playwright-core');
 export const SCRATCH = 'E:/imp/scratch/glass', CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805, appwin: 8806, hidden: 8807, volume: 8808, flows: 8809, untouched: 8811 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
+export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805, appwin: 8806, hidden: 8807, volume: 8808, flows: 8809, untouched: 8811, services: 8812 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
 const SITE = SCRATCH + '/site-' + PORT;
 
 let server = null;
@@ -21,11 +21,11 @@ const watch = (page, name, errors) => {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(name + ': ' + m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push(name + ' THROWN: ' + String(e.stack || e).slice(0, 600)));
 };
-export async function laptop({ addon = true, headless = true, size = { width: 1280, height: 720 }, profile = 'prof-' + PORT, keep = false, args = [] } = {}) {
+export async function laptop({ addon = true, headless = true, size = { width: 1280, height: 720 }, profile = 'prof-' + PORT, keep = false, drm = false, args = [] } = {}) { // drm: Netflix and Prime need Chrome's copy protection part, which Playwright switches off
   const prof = SCRATCH + '/' + profile;
   if (!keep) fs.rmSync(prof, { recursive: true, force: true });
   fs.mkdirSync(prof, { recursive: true });
-  const ctx = await chromium.launchPersistentContext(prof, { executablePath: CHROME, headless, viewport: size, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions', '--enable-automation', '--disable-popup-blocking'], // a normal Chrome blocks pop-ups
+  const ctx = await chromium.launchPersistentContext(prof, { executablePath: CHROME, headless, viewport: size, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions', '--enable-automation', '--disable-popup-blocking', ...(drm ? ['--disable-component-update'] : [])], // a normal Chrome blocks pop-ups
     args: [...(headless ? ['--screen-info={1280x720}{1920x1080}'] : []), '--enable-unsafe-extension-debugging', '--no-first-run', '--mute-audio', '--autoplay-policy=document-user-activation-required', ...args] /* as in a normal Chrome: a page needs one real click before it may play sound */ });
   const errors = [];
   // Playwright makes every tab count as the visible one. On a real laptop Glass Home is hidden while a site covers it,

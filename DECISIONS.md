@@ -54,3 +54,8 @@
 - 2026-12-25: Links for a new tab are opened by the add-on. A window of the site's own or a sign-in page gets a real click; any other pop-up stays blocked and the TV says so ("wanted" in remote.js). Back in such a tab closes it and returns to the page it came from.
 - 2026-12-25: The add-on keeps the laptop awake only while Glass Home or a site it opened is in sight, or a TV is connected; otherwise it lets it rest after a minute. Undo: stayOn() in laptop/extension/bg.js.
 - 2026-12-25: The phone page opens on the TV that is on when the one picked last is off (a hotel, with the Fire TV at home), without forgetting the pick.
+- 2026-12-25: Prime Video and Netflix are only ever moved through their own players, found through the page's own parts (React). Checked on the real sites without signing in: setting the picture's seconds by hand ends the film on both ("Video Unavailable", M7375). Where Netflix's player does not turn up, its on-screen 10-second buttons are pressed instead. See netflix() and prime() in laptop/extension/main.js.
+- 2026-12-25: During a Prime advert the phone counts it down and switches skipping off, because the film stands still behind it.
+- 2026-12-25: The phone's pointer reports real travel (movementX/Y): Prime's buttons do not exist for a mouse that only appears. A tap on a slider is a whole press, down to up.
+- 2026-12-25: Back judges by what changed on the screen, not by whether the page says it took the key (JioHotstar's player says so and does nothing), and waits for a panel that is still sliding. Over Prime's player it presses the player's own close button.
+- 2026-12-25: Subtitles on JioHotstar are picked in its menu: English if there is one, else the first language.

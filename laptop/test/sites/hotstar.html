@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Stand-in - JioHotstar</title>
+<!-- JioHotstar's player as measured: it takes Escape and does nothing with it, and keeps subtitles in a menu. -->
+<style>body{margin:0;background:#000;color:#fff;font:16px sans-serif}video{position:fixed;inset:0;width:100%;height:100%}#top{position:fixed;right:20px;top:20px;opacity:0}#top.on{opacity:1}#menu{position:absolute;right:0;top:50px;background:#222;display:none;padding:10px;width:300px}#menu.on{display:flex}button{min-width:90px;height:36px}#list{padding:80px}</style>
+<div id="list"><a id="clip" href="?play=1">Watch the clip</a></div>
+<script>
+window.LOG = []; const film = document.createElement('video');
+if (new URLSearchParams(location.search).get('play')) {
+  document.getElementById('list').remove(); film.src = '/media/film.mp4'; document.body.appendChild(film);
+  const names = ['Off', 'Hindi', 'English']; let now = 'Off', T = 0;
+  const top = document.createElement('div'); top.id = 'top'; document.body.appendChild(top);
+  const row = (n, on) => '<div data-testid="action"><img alt="check icon" width="12" height="12" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="visibility:' + (on ? 'visible' : 'hidden') + '"><button type="button">' + n + '</button></div>';
+  const paint = () => { document.getElementById('subs').innerHTML = names.map((n) => row(n, n === now)).join(''); document.querySelectorAll('#subs button').forEach((b) => { b.onclick = () => { now = b.textContent; LOG.push('sub ' + now); paint(); }; }); };
+  top.innerHTML = '<button type="button" id="as" data-testid="player-menu">Audio &amp; Subtitles</button><div id="menu"><div><div><p>AUDIO</p></div><div>' + row('Hindi', true) + '</div></div><div><div><p>SUBTITLES</p></div><div id="subs"></div></div></div>'; paint();
+  document.getElementById('as').onclick = () => document.getElementById('menu').classList.toggle('on');
+  document.addEventListener('mousemove', () => { top.classList.add('on'); clearTimeout(T); T = setTimeout(() => { top.classList.remove('on'); document.getElementById('menu').classList.remove('on'); }, 3000); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); });
+  film.play().catch((e) => LOG.push(e.name));
+  window.NOW = () => now;
+}
+window.STATE = () => ({ t: film.currentTime, paused: film.paused, muted: film.muted, sub: window.NOW ? NOW() : '', where: location.search });
+</script>

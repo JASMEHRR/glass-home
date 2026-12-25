@@ -34,8 +34,9 @@ Finish line:
 7. done: live at https://ascend-delta-sage.vercel.app/tv/home/ ; checked there with the real account and the real download.
 
 ## Not checked (cannot be from here)
-- Signed-in Netflix, Prime Video and JioHotstar players (never played; their controls are written from how those
-  players work, and tested on pages built the same way).
+- Netflix, Prime Video and JioHotstar signed in. Signed out, their real players were run from the phone's commands on
+  25 December 2026: a free film and a free series on Prime, a trailer on Netflix, a clip on JioHotstar (play, pause,
+  skip, jump, subtitles, next episode on Prime, Back). Netflix's watch page itself needs an account.
 - A real second screen: the TV being plugged in is tested with a stand-in for Chrome's list of screens. Real Chrome on
   Windows does flag a laptop's own panel as internal, which is what tells the TV apart.
 - BATMINI itself (off until JasMehr lands).
@@ -47,7 +48,8 @@ Finish line:
 - Build: `node laptop/build.mjs` (writes into E:/imp/projects/ASCEND/public/tv/home and the add-on zip).
 - Tests: `node laptop/test/<name>.mjs` (playwright-core from E:/imp/projects/watch-party, scratch in E:/imp/scratch/glass),
   about a minute each, three at a time (seven made Chrome crash): addon, frames, phone, pair, player, appwin (installed
-  as an app), volume, hidden (a film has covered Glass Home for long), untouched (a page that only the phone runs), flows
+  as an app), volume, hidden (a film has covered Glass Home for long), untouched (a page that only the phone runs), services
+  (stand-ins for the players of Prime, Netflix and JioHotstar), flows
   (Back across sites, sign-in windows, resting, two TVs), looks (pictures only), live (the real site and download).
 - Every question Playwright asks a page (evaluate) counts as a real click on it, and Chrome lets a clicked page do more:
   sound, new windows, Back. Test anything that depends on that as untouched.mjs does, from the add-on's side.

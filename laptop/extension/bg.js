@@ -83,7 +83,10 @@ async function openHome() {
 }
 async function goHome(pause) {
   const t = await homeTab(), w = S.watch[S.cur];
-  if (pause && w && !w.music) command({ t: 'media', a: 'pause' });
+  if (pause && w && !w.music) {
+    command({ t: 'media', a: 'pause' });
+    const b = best(S.cur); if (b) b.s.paused = true; // the page confirms in a moment; Play pressed before that has to bring the film back, too
+  }
   S.front = 'home'; save();
   if (!t) return openHome();
   await quiet(chrome.tabs.update(t.id, { active: true }));
@@ -257,11 +260,13 @@ const realClick = (tabId, x, y) => real(tabId, async (cmd) => {
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cmd('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
 });
 const wokeAt = new Map(); // tab -> when it last got one
-/** A page may ask for this only when you just did something, or (the next episode) once a minute where it was allowed before. */
+/** A page may ask for this only when you just did something (once more within 2 1/2 minutes: slow Wi-Fi), or (the next
+    episode) once a minute where it was allowed before. */
 function mayWake(w, top) {
   let site = ''; try { site = new URL(top).origin; } catch (e) { return false; }
   const now = Date.now();
-  if (now - commandAt > 30000 && !(w.woke === site && now - (w.wokeAt || 0) > 60000)) return false;
+  const late = now - commandAt < 150000 && (w.wokeAt || 0) < commandAt; // a film you started that took long to load
+  if (now - commandAt > 30000 && !late && !(w.woke === site && now - (w.wokeAt || 0) > 60000)) return false;
   w.woke = site; w.wokeAt = now; save();
   return true;
 }

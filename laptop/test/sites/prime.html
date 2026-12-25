@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>Prime Video: Stand-in</title>
+<!-- Behaves like Prime Video's page as measured on 25 December 2026: a silent trailer behind the player; an advert stitched
+     into the film's own seconds; a big jump by hand ends the film; buttons exist only while the mouse really travels; the
+     time bar wants a whole press; Escape does not close the player; the side panel slides away and its button toggles it. -->
+<style>body{margin:0;background:#111;color:#fff;font:16px sans-serif}#hero{position:absolute;left:0;top:0;width:100vw;height:100vh;object-fit:cover}
+ #wrap{position:fixed;inset:0;display:none;background:#000}#wrap.on{display:block}#film{width:100%;height:100%}.atvwebplayersdk-player-container{position:absolute;inset:0}
+ #bar{position:absolute;left:10%;width:80%;bottom:90px}#x{position:absolute;left:20px;top:20px;width:50px;height:50px}#next{position:absolute;right:20px;bottom:20px;height:40px}
+ #play,#more{position:absolute;left:60px;width:200px;height:50px;top:400px}#more{top:480px}
+ #side{position:fixed;top:0;right:0;width:420px;height:100vh;background:#222;transform:translateX(100%);transition:transform .45s;visibility:hidden}#side.on{transform:none;visibility:visible}</style>
+<video id="hero" src="/media/film.mp4" muted loop autoplay></video>
+<button id="play">Play</button><button id="more">More ways to watch</button>
+<div id="side" role="dialog" aria-label="More ways to watch"><button id="shut" aria-label="Close" style="width:50px;height:50px">x</button></div>
+<div id="wrap"><video id="film" src="/media/film.mp4" preload="auto"></video><div class="atvwebplayersdk-player-container"></div></div>
+<script>
+const AD = 6, film = document.getElementById('film'), wrap = document.getElementById('wrap'), box = document.querySelector('.atvwebplayersdk-player-container'), side = document.getElementById('side');
+window.LOG = []; let mine = 0, was = 0, ep = 1, sub = 'off', T = 0;
+const end = () => ((film.duration || 60) - AD) * 1000, pos = () => Math.max(0, (film.currentTime - AD) * 1000), go = (ms) => { mine = Date.now(); film.currentTime = ms / 1000 + AD; };
+film.addEventListener('timeupdate', () => { if (!film.seeking) was = film.currentTime; });
+film.addEventListener('seeking', () => { if (Date.now() - mine > 300 && Math.abs(film.currentTime - was) > 5) { LOG.push('Video Unavailable'); film.pause(); film.removeAttribute('src'); film.load(); } });
+const api = { playback: { seek: go, getPlaybackState: () => (film.paused ? 'Paused' : 'Playing') }, timeline: { getTimelineInfo: () => ({ positionMs: pos(), startPositionMs: 0, endPositionMs: end() }), isLive: () => false },
+  get playbackControlsPolicy() { return { isPlayingAd: film.currentTime < AD, isSeekingDisabled: false }; }, adPlayback: { getAdPlaybackInfo: () => ({ positionMs: film.currentTime * 1000, endPositionMs: AD * 1000 }) },
+  title: { get titleInfo() { return { title: 'Episode ' + ep, seriesTitle: 'True Stand-in', seasonNumber: 1, episodeNumber: ep }; } }, nextTitle: { nextTitleInfo: {} },
+  captions: { getStreamList: () => [{ id: 'en', label: 'English [CC]' }], getCurrentCaptionsStream: () => (sub === 'off' ? { id: 'off' } : { id: 'en', label: 'English [CC]' }), enableLastUsedCaptionsOrDefault: () => { sub = 'en'; }, disableStream: () => { sub = 'off'; } } };
+box['__reactFiber$abc'] = { memoizedProps: {}, return: { memoizedProps: { children: 1 }, return: { memoizedProps: { value: api } } } };
+const open = () => { ep = 1; wrap.classList.add('on'); film.currentTime = 0; film.play().catch((e) => LOG.push(e.name)); };
+const close = () => { film.pause(); wrap.classList.remove('on'); box.innerHTML = ''; LOG.push('closed'); };
+document.getElementById('play').onclick = open;
+document.getElementById('more').onclick = document.getElementById('shut').onclick = () => { side.classList.toggle('on'); LOG.push('panel ' + side.classList.contains('on')); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && side.classList.contains('on')) { side.classList.remove('on'); LOG.push('panel false'); } });
+wrap.addEventListener('mousemove', (e) => {
+  if (!e.movementX && !e.movementY) return;
+  clearTimeout(T); T = setTimeout(() => { box.innerHTML = ''; }, 3000);
+  if (box.children.length) return;
+  box.innerHTML = '<button id="x" aria-label="Close player">x</button><input id="bar" type="range" aria-label="Seek" min="0" max="100" step="any" value="0"><button id="next">Next Episode</button>';
+  const bar = document.getElementById('bar'); bar.value = pos() / end() * 100; let down = false;
+  document.getElementById('x').onclick = close; document.getElementById('next').onclick = () => { ep++; go(0); LOG.push('episode ' + ep); };
+  bar.addEventListener('mousedown', () => { down = true; }); bar.addEventListener('mouseup', () => { if (down) go(bar.value / 100 * end()); down = false; });
+});
+window.STATE = () => ({ open: wrap.classList.contains('on'), t: pos() / 1000, raw: film.currentTime, paused: film.paused, muted: film.muted, buttons: box.children.length, sub, ep, panel: side.classList.contains('on') });
+</script>

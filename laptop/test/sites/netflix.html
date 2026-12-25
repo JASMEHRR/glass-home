@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Stand-in | Netflix</title>
+<!-- Netflix's player core as measured: setting the picture's seconds from outside ends the film, a jump goes back to what the
+     player itself thinks it was doing (playing or paused), and "Off" is a subtitle track of its own. -->
+<style>body{margin:0;background:#000;color:#fff}#p{position:fixed;inset:0}video{width:100%;height:100%}#go{position:absolute;left:60px;top:60px;width:200px;height:50px;z-index:2}</style>
+<div id="p" data-uia="player" class="VideoContainer"><div><video id="film"></video></div></div><button id="go">Watch trailer</button>
+<script>
+const film = document.getElementById('film'), box = document.getElementById('p'); window.LOG = []; let mine = 0, was = 0, playing = false;
+const tracks = [{ trackId: 'off', displayName: 'Off', bcp47: 'hi-Latn', isNoneTrack: false, isForcedNarrative: true }, { trackId: 'ar', displayName: 'Arabic', bcp47: 'ar' }, { trackId: 'en', displayName: 'English', bcp47: 'en' }]; let track = tracks[0];
+film.addEventListener('timeupdate', () => { if (!film.seeking) was = film.currentTime; });
+film.addEventListener('seeking', () => { if (Date.now() - mine > 300 && Math.abs(film.currentTime - was) > 2) { LOG.push('M7375'); film.pause(); film.removeAttribute('src'); film.load(); } });
+const api = { play() { playing = true; film.play().catch((e) => { LOG.push(e.name); playing = false; }); }, pause() { playing = false; film.pause(); }, isPaused: () => !playing, getCurrentTime: () => Math.round(film.currentTime * 1000), getDuration: () => Math.round(film.duration * 1000),
+  seek(ms) { mine = Date.now(); film.pause(); film.currentTime = ms / 1000; film.addEventListener('seeked', () => { if (playing) film.play(); }, { once: true }); }, getTimedTextTrackList: () => tracks, getTimedTextTrack: () => track, setTimedTextTrack: (t) => { track = t; } };
+box['__reactFiber$abc'] = { memoizedProps: {}, return: { memoizedProps: { cadPlayerInstance: api } } };
+fetch('/film.mp4').then((r) => r.blob()).then((b) => { film.src = URL.createObjectURL(b); });
+document.getElementById('go').onclick = (e) => { e.target.remove(); api.play(); };
+window.STATE = () => ({ t: film.currentTime, paused: film.paused, muted: film.muted, thinks: playing, sub: track.displayName });
+</script>

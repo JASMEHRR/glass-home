@@ -117,13 +117,14 @@
     const r = el.getBoundingClientRect();
     return r.width >= 6 && r.height >= 6 ? r : false;
   }
-  /** The film: the biggest video that has something to show. */
+  /** The film: the biggest video that has something to show and does not lie behind another one (Prime Video's trailer). */
   function film() {
     let best = null, top = 0;
     for (const v of all('video')) {
       const r = v.getBoundingClientRect(), a = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
       if (!a || !(v.readyState > 0 || v.currentSrc || v.srcObject)) continue;
-      const s = a * (v.paused ? 1 : 3);
+      const over = document.elementsFromPoint((Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2).find((e) => e.tagName === 'VIDEO');
+      const s = a * (v.paused ? 1 : 3) * (over && over !== v && (over.readyState > 0 || over.currentSrc) ? 0.01 : 1);
       if (s > top) { top = s; best = v; }
     }
     return best;
@@ -135,7 +136,7 @@
   function fire(el, type, x, y, o = {}) {
     if (!el || !el.isConnected) return true;
     const enterLeave = /enter$|leave$/.test(type);
-    const init = { bubbles: !enterLeave, cancelable: !enterLeave, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: o.button || 0, buttons: o.buttons || 0, detail: o.detail || 0, relatedTarget: o.rel || null };
+    const init = { bubbles: !enterLeave, cancelable: !enterLeave, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, movementX: o.mx || 0, movementY: o.my || 0, button: o.button || 0, buttons: o.buttons || 0, detail: o.detail || 0, relatedTarget: o.rel || null };
     let ev;
     if (type.startsWith('pointer')) ev = new PointerEvent(type, { ...init, pointerId: 1, width: 1, height: 1, pressure: init.buttons ? 0.5 : 0, pointerType: 'mouse', isPrimary: true });
     else if (type === 'wheel') ev = new WheelEvent(type, { ...init, deltaX: o.dx || 0, deltaY: o.dy || 0, deltaMode: 0 });
@@ -144,7 +145,9 @@
   }
   function chain(el) { const c = []; for (let e = el; e; e = up(e)) c.push(e); return c; }
   /** Moves the hover to el the way a mouse would: sites open cards and show controls on these events. */
+  let hx = 0, hy = 0; // where the mouse was: players show their buttons only for one that really travels (Prime Video)
   function hover(el, x, y, buttons = 0) {
+    const mx = x - hx, my = y - hy; hx = x; hy = y;
     if (el !== overEl) {
       const old = overEl && overEl.isConnected ? chain(overEl) : [], now = el ? chain(el) : [];
       if (overEl && overEl.isConnected) { fire(overEl, 'pointerout', x, y, { rel: el }); fire(overEl, 'mouseout', x, y, { rel: el }); }
@@ -153,7 +156,7 @@
       for (const e of now.slice().reverse()) if (!old.includes(e)) { fire(e, 'pointerenter', x, y, { rel: overEl }); fire(e, 'mouseenter', x, y, { rel: overEl }); }
       overEl = el;
     }
-    if (el) { fire(el, 'pointermove', x, y, { buttons }); fire(el, 'mousemove', x, y, { buttons }); }
+    if (el) { fire(el, 'pointermove', x, y, { buttons, mx, my }); fire(el, 'mousemove', x, y, { buttons, mx, my }); }
   }
   const FOCUS = 'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable=""],[contenteditable="true"],iframe';
   function press(el, x, y, button = 0) {
@@ -180,7 +183,7 @@
   function click(el, x, y, blind) {
     if (!el) return;
     tapAt = blind ? 0 : Date.now();
-    if (el.tagName === 'INPUT' && el.type === 'range') { slide(el, x); return; }
+    if (isSlider(el)) { press(el, x, y); slide(el, x); release(el, x, y); slid(el); fire(el, 'click', x, y, { detail: 1 }); return; } // the whole press: Prime Video's bar jumps when it is let go
     press(el, x, y);
     release(el, x, y);
     const tgt = el.isConnected ? el : at(x, y);
@@ -194,12 +197,12 @@
     if (tgt && tgt.tagName === 'SELECT') { try { tgt.showPicker(); } catch (e) { note('Use up and down to choose'); } }
     if (editable(tgt)) caretEnd(tgt);
   }
+  const isSlider = (el) => el.tagName === 'INPUT' && el.type === 'range', slid = (el) => el.dispatchEvent(new Event('change', { bubbles: true }));
   function slide(el, x) {
-    const r = el.getBoundingClientRect(), min = +(el.min || 0), max = +(el.max || 100), step = +(el.step || 1) || 1;
+    const r = el.getBoundingClientRect(), min = +(el.min || 0), max = +(el.max || 100), step = el.step === 'any' ? 0 : +(el.step || 1) || 1;
     let v = min + (max - min) * clamp((x - r.left) / r.width, 0, 1);
-    v = Math.round((v - min) / step) * step + min;
+    if (step) v = Math.round((v - min) / step) * step + min;
     setValue(el, String(v));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
   }
   function setValue(el, v) {
     const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -244,8 +247,8 @@
       if (c.a === 'tap') { blip(); hideRing(); hover(el, px, py); click(el, px, py); afterClick(); return; }
       if (c.a === 'right') { blip(); fire(el, 'contextmenu', px, py, { button: 2 }); return; }
       if (c.a === 'down') { held = el; press(el, px, py); if (TOP) layer().cur.classList.add('press'); return; }
-      if (c.a === 'up') { release(held && held.isConnected ? held : el, px, py); if (held === el && el) fire(el, 'click', px, py, { detail: 1 }); held = null; if (ui) ui.cur.classList.remove('press'); return; }
-      if (held) { if (held.tagName === 'INPUT' && held.type === 'range') slide(held, px); fire(held, 'pointermove', px, py, { buttons: 1 }); fire(document, 'mousemove', px, py, { buttons: 1 }); return; }
+      if (c.a === 'up') { release(held && held.isConnected ? held : el, px, py); if (held && held.isConnected && isSlider(held)) slid(held); if (held === el && el) fire(el, 'click', px, py, { detail: 1 }); held = null; if (ui) ui.cur.classList.remove('press'); return; }
+      if (held) { if (isSlider(held)) slide(held, px); fire(held, 'pointermove', px, py, { buttons: 1 }); fire(document, 'mousemove', px, py, { buttons: 1 }); return; }
       hover(el, px, py);
     }
   }
@@ -388,6 +391,26 @@
     return ok;
   }
   let escAt = 0;
+  /** Looks at these parts now; afterwards goes on once the page has stopped moving them: a panel needs half a second to
+      slide away, and pressing its ✕ on the way out would bring it back. */
+  function settled(els, wait, most) {
+    const look = () => document.documentElement.clientWidth + els.map((e) => {
+      if (!e || !e.isConnected) return 'gone';
+      const r = e.getBoundingClientRect(); let s = [r.left, r.top, r.width, r.height].map(Math.round).join();
+      for (let p = e, i = 0; p && i < 25; p = up(p), i++) { const c = getComputedStyle(p); s += c.opacity + c.visibility + c.transform; }
+      return s;
+    }).join('|');
+    const before = look();
+    return (then) => {
+      const t0 = Date.now(); let last = before;
+      const step = () => { const now = look(), same = now === last, ms = Date.now() - t0; last = now; if ((same && (now !== before || ms >= wait)) || ms >= most) then(); else setTimeout(step, 80); };
+      setTimeout(step, 80);
+    };
+  }
+  /** The ✕ of a player laid over the page (Prime Video), which Escape does not close. It exists only while its buttons show. */
+  const closer = () => all('button,[role=button]').find((b) => { const r = shown(b); return r && (/^(close|exit)( the)?( video| web)? player$/i.test((b.getAttribute('aria-label') || '').trim()) || (r.left < innerWidth * 0.08 && r.top < innerHeight * 0.1 && b.closest('.atvwebplayersdk-player-container'))); });
+  /** What lies where, all over the window: tells whether Escape did anything. */
+  function lay() { const out = []; for (let y = 1; y < 10; y++) for (let x = 1; x < 14; x++) out.push(at(innerWidth * x / 14, innerHeight * y / 10)); return out; }
   function back() {
     navAt = 0;
     const v = film(), a = active();
@@ -398,19 +421,27 @@
     const pop = all('dialog[open],[role=dialog],[aria-modal="true"],[role=menu],[role=listbox]').filter((d) => { const r = shown(d); return r && r.width * r.height > 8000 && onTop({ el: d, r }); });
     const before = pop.length;
     if (before) {
+      const after = settled(pop, 300, 1200);
       send('esc');
-      setTimeout(() => {
+      after(() => {
         const still = pop.filter((d) => d.isConnected && shown(d));
         if (!still.length) return;
         const x = still.flatMap((d) => [...d.querySelectorAll('button,[role=button],a')]).find((b) => /^(close|dismiss|cancel|not now|no thanks|×|✕|x)$/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()));
         if (x) x.click(); else leave();
-      }, 220);
+      });
       return;
     }
-    // many pages close what is open on Escape without calling it a dialog: see whether that did something
-    const url = location.href, pts = [[.5, .5], [.5, .3], [.3, .5], [.7, .5], [.5, .7]].map(([x, y]) => at(innerWidth * x, innerHeight * y)), taken = !send('esc'), first = Date.now() - escAt > 1500;
-    if (taken && first) { escAt = Date.now(); return; }
-    setTimeout(() => { if (location.href !== url || pts.filter((e) => e && (!e.isConnected || !shown(e))).length >= 3) { hideRing(); spot = null; } else leave(); }, 200);
+    if (covers(v) > 0.55) { wake(v); setTimeout(() => { const x = closer(); if (x) { x.click(); hideRing(); spot = null; } else plain(); }, 180); } else plain();
+    function plain() {
+      // many pages close what is open on Escape without calling it a dialog: see whether that did something
+      const url = location.href, pts = [[.5, .5], [.5, .3], [.3, .5], [.7, .5], [.5, .7]].map(([x, y]) => at(innerWidth * x, innerHeight * y)), was = lay(), after = settled(pts, 200, 700), taken = !send('esc'), again = Date.now() - escAt < 1500;
+      escAt = Date.now();
+      after(() => {
+        // a page that says it took the key may just swallow it (JioHotstar's player): then something has to be different, too
+        const did = location.href !== url || pts.filter((e) => e && (!e.isConnected || !shown(e))).length >= 3 || (taken && !again && lay().some((e, i) => e !== was[i] && was[i] && (!was[i].isConnected || !shown(was[i]) || !(e && (e.contains(was[i]) || was[i].contains(e))))));
+        if (did) { hideRing(); spot = null; } else leave();
+      });
+    }
     function leave() {
       unfill(); hideRing(); spot = null;
       tell({ g: 'back', can: window.navigation ? navigation.canGoBack : history.length > 1, href: location.href });
@@ -561,6 +592,7 @@
   document.addEventListener('glass:state', (e) => {
     let s; try { s = JSON.parse(e.detail); } catch (x) { return; }
     if (s.osd) { showSeek(s.osd); return; }
+    if (s.menu) { const a = active(), r = a && shown(a); if (r) focusOn({ el: a, r }); return; } // it opened a menu: the arrows go on in there
     if (s.note) { if (TOP) note(s.note); else tell({ g: 'note', text: s.note }); return; }
     if (s.blocked) { tell({ g: 'blocked' }); return; }
     if (s.full) { if (Date.now() - tapAt < 1500) { tapAt = 0; if (filled) unfill(); else fill(); } return; }

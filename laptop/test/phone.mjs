@@ -83,6 +83,14 @@ await step('home and back to the film', async () => {
   await p.locator('#rLap .nav3 [data-k=home]').tap(); await until('home, paused', async () => (await st()).front === 'home' && await v(), 4000); ok('Home pauses the film', true); await sleep(300); await shot('home-paused');
   await p.locator('#nPlay').tap(); await until('back on screen', async () => (await st()).front === 'watch' && !(await v()), 4000); ok('Play from Home brings it back on screen', true);
 });
+await step('an advert', async () => {
+  await H.evaluate((u) => window.UI.cmd({ t: 'open', url: u }), T.BASE + '/sites/prime.html');
+  const X = await until('page', () => L.ctx.pages().find((x) => /prime\.html/.test(x.url())), 6000); await X.waitForSelector('#play'); await sleep(600); await X.evaluate(() => document.getElementById('play').click());
+  await until('advert on the phone', async () => /^Advert, the film goes on in 0:0\d$/.test(await p.textContent('#nSub')), 6000); const a = await p.textContent('#nSub'); await shot('advert');
+  ok('it counts down, and skipping is off', await p.locator('[data-m=fwd10]').isDisabled() && await p.locator('#nSeek').isDisabled()); await sleep(1600); const b = await p.textContent('#nSub'); ok('the count moves', a !== b || !/Advert/.test(b), [a, b]);
+  await until('film', async () => /S1 E1/.test(await p.textContent('#nSub')), 9000); await until('time', async () => (await p.textContent('#nT')) !== '0:00', 4000); ok('then the film, with its own time and length', (await p.textContent('#nD')) === '3:54' && !(await p.locator('[data-m=fwd10]').isDisabled()), await p.textContent('#nD')); await shot('series');
+  await p.locator('[data-m=fwd10]').tap(); await until('jumped', async () => (await X.evaluate(() => window.STATE())).t > 10, 3000); ok('and +10 works again', true);
+});
 await step('few writes', async () => {
   const w = await (await fetch(T.BASE + '/fake/docs')).json();
   ok('few writes to Ascend for all this', w.writes < 60, w.writes); console.log('       ' + w.writes + ' writes');
