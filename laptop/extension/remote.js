@@ -169,13 +169,26 @@
     fire(el, 'pointerup', x, y, { button, detail: 1 });
     fire(el, 'mouseup', x, y, { button, detail: 1 });
   }
-  function click(el, x, y) {
+  /** The link under el if it opens a new tab: Chrome does that only for a real click, so the add-on opens it (bg.js). */
+  function nextTab(el) {
+    let a = el; while (a && a.localName !== 'a') a = up(a);
+    if (!EXT || !a || !/^https?:/.test(a.href) || a.hasAttribute('download') || navigator.userActivation.isActive) return null;
+    const to = a.target || (document.querySelector('base[target]') || {}).target || '';
+    return to && !/^_(self|top|parent)$/i.test(to) && ![...document.querySelectorAll('iframe[name],frame[name]')].some((f) => f.name === to) ? a : null;
+  }
+  let tapAt = 0; // what the page does right after a tap may need a real click too: a window, full screen (main.js notices)
+  function click(el, x, y, blind) {
     if (!el) return;
+    tapAt = blind ? 0 : Date.now();
     if (el.tagName === 'INPUT' && el.type === 'range') { slide(el, x); return; }
     press(el, x, y);
     release(el, x, y);
     const tgt = el.isConnected ? el : at(x, y);
-    if (tgt) fire(tgt, 'click', x, y, { detail: 1 });
+    const next = tgt && nextTab(tgt);
+    let free = false; const last = (e) => { free = !e.defaultPrevented; e.preventDefault(); }; // after the page's own handlers
+    if (next) addEventListener('click', last);
+    const went = tgt && fire(tgt, 'click', x, y, { detail: 1 });
+    if (next) { removeEventListener('click', last); if (free || went) tell({ g: 'next', url: next.href }); }
     // the browser's own player: its buttons are out of reach, a press anywhere plays or pauses
     if (tgt && tgt.tagName === 'VIDEO' && tgt.controls) { if (tgt.paused) tgt.play().catch(() => {}); else tgt.pause(); }
     if (tgt && tgt.tagName === 'SELECT') { try { tgt.showPicker(); } catch (e) { note('Use up and down to choose'); } }
@@ -356,7 +369,8 @@
     const r = spot.getBoundingClientRect(), x = clamp(r.left + r.width / 2, 0, innerWidth - 1), y = clamp(r.top + r.height / 2, 0, innerHeight - 1), hit = at(x, y);
     let el = spot; for (let e = hit; e; e = up(e)) if (e === spot) { el = hit; break; } // press what is really there, inside the card
     const was = spot;
-    hover(el, x, y); click(el, x, y);
+    px = x; py = y;
+    hover(el, x, y); click(el, x, y, !TOP); // only the page itself knows where its pointer is on the screen
     setTimeout(() => { field(); if (spot === was && !was.isConnected) hideRing(); else drawRing(); }, 300);
   }
 
@@ -549,10 +563,23 @@
     if (s.osd) { showSeek(s.osd); return; }
     if (s.note) { if (TOP) note(s.note); else tell({ g: 'note', text: s.note }); return; }
     if (s.blocked) { tell({ g: 'blocked' }); return; }
+    if (s.full) { if (Date.now() - tapAt < 1500) { tapAt = 0; if (filled) unfill(); else fill(); } return; }
+    if (s.popup) {
+      if (Date.now() - tapAt > 1500) return;
+      tapAt = 0;
+      if (wanted(String(s.popup))) tell({ g: 'real' }); else tell({ g: 'note', text: 'Pop-up blocked. If you wanted it, use \u201cPress it harder\u201d on the phone' });
+      return;
+    }
     const v = film();
     s.big = covers(v) > 0.55 || !!filled; s.area = Math.round(covers(v) * 100); s.filled = !!filled;
     tell({ g: 'media', s });
   });
+  /** A window worth a real click: the site's own, or a sign-in page. The rest are mostly ads, which stay blocked. */
+  function wanted(url) {
+    let u; try { u = new URL(url, location.href); } catch (e) { return false; }
+    const own = (h) => h.split('.').slice(/\.(co|com|net|org|gov|ac)\.[a-z]{2}$/.test(h) ? -3 : -2).join('.');
+    return u.protocol === 'about:' || own(u.hostname) === own(location.hostname) || /(^|[/._-])(o?auth2?|accounts?|sign-?in|log-?in|sso)([/._-]|$)/i.test(u.hostname + u.pathname);
+  }
   function showSeek(o) { if (TOP) osd(o.label, o.live ? 'Live' : time(o.t) + ' / ' + time(o.d), o.live ? null : o.t / (o.d || 1)); else tell({ g: 'osd', o }); }
 
   // ---- Jarvis, small, in the corner -------------------------------------------------------------------------------
@@ -582,6 +609,7 @@
     else if (c.t === 'type') { const f = active(); if (isFrame(f)) toFrame(f, c); else { const el = box(); if (el) put(el, String(c.text || '')); else if (cfg.mode === 'tv') typeKeys(String(c.text || '')); else note('Pick a text box first'); } }
     else if (c.t === 'media' && c.a === 'fill') { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (filled) { unfill(); note('Small again'); } else if (!fill()) note('No video on this page yet'); }
     else if (c.t === 'unfill') unfill();
+    else if (c.t === 'goback') history.back();
     else if (c.t === 'media' || c.t === 'vol') media(c.t === 'vol' ? { a: 'vol', v: c.v } : c);
     else if (c.t === 'panel') panel(c.kind, String(c.text || ''));
     else if (c.t === 'osd') osd(c.l, c.r, c.p);
@@ -613,7 +641,10 @@
       run(m.c);
     });
     if (!TOP) window.parent.postMessage({ glassHere: 1 }, '*'); // the page around this one asks for the number
-    chrome.runtime.sendMessage({ g: 'hi', top: TOP }).then((r) => { if (r && r.cfg) run({ t: 'cfg', cfg: r.cfg }); }).catch(() => {});
+    const hi = () => chrome.runtime.sendMessage({ g: 'hi', top: TOP }).then((r) => { if (r && r.cfg) run({ t: 'cfg', cfg: r.cfg }); }).catch(() => {});
+    const sight = () => tell({ g: 'sight', hidden: document.hidden });
+    hi(); if (TOP) { document.addEventListener('visibilitychange', sight); sight(); }
+    addEventListener('pageshow', (e) => { if (e.persisted) { hi(); if (TOP) sight(); media({ a: 'again' }); } }); // Back brought it to life as it was: the volume may have changed
     setInterval(autoFill, 1000);
     if (TOP) addEventListener('pagehide', () => tell({ g: 'media', s: null }));
   }

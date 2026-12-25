@@ -36,6 +36,7 @@ http.createServer(async (req, res) => {
     watchers.add(w); req.on('close', () => watchers.delete(w));
     return;
   }
+  if (p === '/fake/together') { const b = await body(req); for (const w of watchers) if (w.path === b.p) w.res.write('data: ' + JSON.stringify({ all: b.list }) + '\n\n'); send(res, { ok: true }); return; } // several commands in one delivery
   if (p === '/fake/write') { const b = await body(req); if (b.op === 'delete') change(b.p, null); else change(b.p, b.merge ? merge(docs.get(b.p) || {}, stamp(b.d)) : stamp(b.d)); send(res, { ok: true }); return; }
   if (p === '/fake/docs') { send(res, { writes, docs: Object.fromEntries(docs), log }); return; }
   if (p.startsWith('/api/tv/')) {

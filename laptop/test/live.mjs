@@ -34,13 +34,26 @@ if (all) await step('YouTube from a link', async () => {
   await cmd({ t: 'open', url: 'https://youtu.be/aqz-KE-bpKQ?t=30' });
   const P = await wait;
   await until('plays', async () => { const m = (await st()).media; return m && !m.paused && m.t > 30; }, 25000);
-  ok('plays with sound allowed', await P.evaluate(() => { const v = document.querySelector('video'); return !v.muted && !v.paused; }));
-  await until('fills the screen', () => P.evaluate(() => { const v = document.querySelector('video').getBoundingClientRect(); return v.width >= innerWidth - 2; }), 12000);
+  // looked at from the add-on: a question from here would count as a click on the page (untouched.mjs)
+  const look = () => sw.evaluate(async () => { await load(); return (await chrome.scripting.executeScript({ target: { tabId: S.cur }, world: 'MAIN', func: () => { const v = document.querySelector('video'); return { sound: !v.muted && v.volume > 0, plays: !v.paused, wide: v.getBoundingClientRect().width >= innerWidth - 2 }; } }))[0].result; });
+  const v = await look(); ok('plays with sound allowed', v.sound && v.plays, v);
+  await until('fills the screen', async () => (await look()).wide, 12000);
   ok('the video fills the screen', true);
   await cmd({ t: 'media', a: 'by', s: 30 }); await until('skipped', async () => (await st()).media.t > 60, 6000); ok('skips', true);
   await cmd({ t: 'media', a: 'pause' }); await until('paused', async () => (await st()).media.paused); ok('pauses', true);
   await P.screenshot({ path: SCRATCH + '/live-youtube.png' });
   await cmd({ t: 'key', k: 'home' }); await until('home', async () => (await st()).front === 'home'); ok('home', true);
+});
+if (all) await step('Back between real sites', async () => {
+  const at = () => sw.evaluate(async () => { await load(); return (await chrome.tabs.get(S.cur)).url; }), back = async () => { await cmd({ t: 'key', k: 'back' }); await sleep(2500); };
+  const go = (pick) => sw.evaluate(async (pick) => { await load(); const [r] = await chrome.scripting.executeScript({ target: { tabId: S.cur }, args: [pick], func: (pick) => { const a = [...document.querySelectorAll('a[href]')].find((x) => new RegExp(pick).test(x.href)); if (!a) return null; a.scrollIntoView({ block: 'center' }); const r = a.getClientRects()[0]; return [(r.left + r.width / 2) * 460 / innerWidth, (r.top + r.height / 2) * 460 / innerWidth]; } }); return r.result; }, pick)
+    .then(async (p) => { if (!p) throw new Error('no link like ' + pick + ' on ' + await at()); await sleep(300); await cmd({ t: 'ptr', dx: -9999, dy: -9999 }); await cmd({ t: 'ptr', dx: p[0], dy: p[1] }); await sleep(150); await cmd({ t: 'ptr', a: 'tap' }); await sleep(3500); });
+  await cmd({ t: 'open', url: 'https://en.wikipedia.org/wiki/Big_Buck_Bunny' }); await sleep(3500);
+  await go('wikipedia\\.org/wiki/Blender'); const a = await at(); await back(); const b = await at();
+  ok('inside one site', /Blender/.test(a) && /Big_Buck_Bunny$/.test(b), [a, b]);
+  await go('^https://(www\\.)?(peach\\.blender|bigbuckbunny|blender)\\.org'); const c = await at(); await back(); const d = await at();
+  ok('from another site', !/wikipedia/.test(c) && /Big_Buck_Bunny$/.test(d), [c, d]);
+  await back(); ok('then Home', (await st()).front === 'home', (await st()).front);
 });
 if (all) await step('sites', async () => {
   for (const [id, name] of [['youtube', 'YouTube'], ['stremio', 'Stremio']]) {

@@ -38,8 +38,8 @@ await step('film in a frame from another site', async () => {
 await step('a page made for a remote', async () => {
   const P = await open(T.BASE + '/sites/tvkeys.html', 'tvkeys');
   await cmd({ t: 'key', k: 'down' }); await cmd({ t: 'key', k: 'down' }); await cmd({ t: 'key', k: 'up' }); await cmd({ t: 'key', k: 'ok' }); await cmd({ t: 'key', k: 'back' }); await sleep(300);
-  await L.sw.evaluate(() => { commandAt = 0; wokeAt = 0; }); await P.evaluate(() => document.dispatchEvent(new CustomEvent('glass:state', { detail: '{"blocked":1}' }))); await sleep(700);
-  ok('a page cannot ask for a click by itself', (await L.sw.evaluate(() => wokeAt)) === 0);
+  await L.sw.evaluate(() => { commandAt = 0; wokeAt.clear(); }); await P.evaluate(() => document.dispatchEvent(new CustomEvent('glass:state', { detail: '{"blocked":1}' }))); await sleep(700);
+  ok('a page cannot ask for a click by itself', (await L.sw.evaluate(() => wokeAt.size)) === 0);
   ok('gets the keys as they are', JSON.stringify(await P.evaluate(() => LOG)) === '[40,40,38,13,27]', await P.evaluate(() => LOG));
   ok('film in the tab left behind is paused', (await F.frames().find((f) => /inner/.test(f.url())).evaluate(() => v.paused)));
   await cmd({ t: 'say', text: 'what is the time' }); await sleep(2600);

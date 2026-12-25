@@ -7,7 +7,7 @@ const require = createRequire('E:/imp/projects/watch-party/package.json');
 const { chromium, devices } = require('playwright-core');
 export const SCRATCH = 'E:/imp/scratch/glass', CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805, appwin: 8806, hidden: 8807 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
+export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805, appwin: 8806, hidden: 8807, volume: 8808, flows: 8809, untouched: 8811 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
 const SITE = SCRATCH + '/site-' + PORT;
 
 let server = null;
@@ -25,8 +25,8 @@ export async function laptop({ addon = true, headless = true, size = { width: 12
   const prof = SCRATCH + '/' + profile;
   if (!keep) fs.rmSync(prof, { recursive: true, force: true });
   fs.mkdirSync(prof, { recursive: true });
-  const ctx = await chromium.launchPersistentContext(prof, { executablePath: CHROME, headless, viewport: size, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions', '--enable-automation'],
-    args: [...(headless ? ['--screen-info={1280x720}{1920x1080}'] : []), '--enable-unsafe-extension-debugging', '--no-first-run', '--mute-audio', '--autoplay-policy=user-gesture-required', ...args] });
+  const ctx = await chromium.launchPersistentContext(prof, { executablePath: CHROME, headless, viewport: size, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions', '--enable-automation', '--disable-popup-blocking'], // a normal Chrome blocks pop-ups
+    args: [...(headless ? ['--screen-info={1280x720}{1920x1080}'] : []), '--enable-unsafe-extension-debugging', '--no-first-run', '--mute-audio', '--autoplay-policy=document-user-activation-required', ...args] /* as in a normal Chrome: a page needs one real click before it may play sound */ });
   const errors = [];
   // Playwright makes every tab count as the visible one. On a real laptop Glass Home is hidden while a site covers it,
   // and Chrome treats hidden pages differently: be like the real one.

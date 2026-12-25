@@ -107,7 +107,8 @@
   var voice = { audio: null, url: '', n: 0 };
   function voiceEvent(ev) { if (window.UI && window.UI.voice) window.UI.voice(ev); }
   function systemVoice(text, n) {
-    if (!window.speechSynthesis || n !== voice.n) { voiceEvent('done'); return; }
+    if (n !== voice.n) return; // the next answer is already on its way
+    if (!window.speechSynthesis) { voiceEvent('done'); return; }
     var u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-GB'; u.rate = 1.05;
     u.onstart = function () { voiceEvent('start'); };

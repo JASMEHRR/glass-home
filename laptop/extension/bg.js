@@ -25,11 +25,11 @@ const quiet = (p) => Promise.resolve(p).catch(() => undefined);
 let commandAt = 0; // the last thing the phone asked for
 
 // ---- Glass Home's own tab ---------------------------------------------------------------------------------------------
-const isHome = (url) => !!url && url.startsWith(HOME_URL);
+const isHome = (url) => !!url && url.startsWith(HOME_URL) && /^(index\.html)?([?#]|$)/.test(url.slice(HOME_URL.length)); // not the setup page next to it
 async function homeTab() {
   await load();
   if (S.home) { const t = await quiet(chrome.tabs.get(S.home)); if (t && isHome(t.url)) return t; }
-  const list = (await chrome.tabs.query({ url: HOMES })).filter((t) => !t.discarded).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  const list = (await chrome.tabs.query({ url: HOMES })).filter((t) => !t.discarded && isHome(t.url)).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
   S.home = list[0] ? list[0].id : 0; save();
   return list[0] || null;
 }
@@ -41,10 +41,23 @@ async function tellHome(extra) {
     tabs: Object.keys(S.watch).map((id) => ({ id: +id, app: S.watch[id].id, label: S.watch[id].label, on: +id === S.cur })), full: !!full && full.state === 'fullscreen', ...extra });
 }
 
+// ---- the laptop stays awake ----------------------------------------------------------------------------------------------
+/** While Glass Home or a site it opened is in sight, and always with a TV connected. A tab forgotten behind your own work
+    lets the laptop rest, a minute later (pages swap places now and then). S.hid: tabs that said nobody can see them. */
+function stayOn() {
+  const hid = S.hid || {}, on = !S.dark && !!S.home && (!!S.tv || !hid[S.home] || (S.front === 'watch' && !!S.watch[S.cur] && !hid[S.cur]));
+  if (on || S.dark || !S.home) quiet(chrome.alarms.clear('rest')); else quiet(chrome.alarms.create('rest', { delayInMinutes: 1 }));
+  if (on) chrome.power.requestKeepAwake('display'); else if (S.dark || !S.home) chrome.power.releaseKeepAwake();
+  return on;
+}
+function sight(id, hidden) { S.hid = S.hid || {}; if (hidden) S.hid[id] = 1; else delete S.hid[id]; save(); stayOn(); }
+chrome.alarms.onAlarm.addListener(async (a) => { await load(); if (a.name === 'rest' && !stayOn()) { chrome.alarms.clear('rest'); chrome.power.releaseKeepAwake(); } });
+
 // ---- screens ------------------------------------------------------------------------------------------------------------
 async function screens() {
   const list = await quiet(chrome.system.display.getInfo()) || [];
-  const tv = list.find((d) => d.isEnabled && !d.isInternal && list.length > 1) || null, one = tv || list[0];
+  const out = list.length > 1 ? list.filter((d) => d.isEnabled && !d.isInternal) : [];
+  const tv = out.find((d) => !d.isPrimary) || out[0] || null, one = tv || list[0]; // a laptop that does not call its own screen its own: the main one is not the TV
   return { list, tv, info: one ? { tv: !!tv, name: tv ? tv.name || 'TV' : 'This screen', w: one.bounds.width, h: one.bounds.height } : null };
 }
 async function fullscreen(windowId, on = true) { return quiet(chrome.windows.update(windowId, { state: on ? 'fullscreen' : 'maximized', focused: true })); }
@@ -91,14 +104,9 @@ async function open(a) {
   // the picture you leave stops; music goes on, unless this is something else to listen to or watch with sound
   if (S.cur && S.cur !== (tab && tab.id)) command({ t: 'media', a: 'pause' });
   if (tab) {
-    if (a.go) { S.watch[tab.id] = { ...S.watch[tab.id], mode: app.mode }; await ua(tab.id, a.url); await quiet(chrome.tabs.update(tab.id, { url: a.url })); }
+    if (a.go) { S.watch[tab.id] = { ...S.watch[tab.id], mode: app.mode, url: a.url, land: '', hops: 0 }; await ua(tab.id, a.url); await quiet(chrome.tabs.update(tab.id, { url: a.url })); }
   } else {
-    const win = await chrome.windows.get(home.windowId);
-    if (win.type === 'normal') tab = await chrome.tabs.create({ windowId: win.id, index: home.index + 1, url: 'about:blank', active: false });
-    else { // Glass Home installed as an app has no tabs: a window of its own over it
-      const w = await chrome.windows.create({ url: 'about:blank', left: win.left, top: win.top, width: win.width, height: win.height });
-      tab = w.tabs[0];
-    }
+    tab = await place(home);
     S.watch[tab.id] = app; save();
     await ua(tab.id, a.url);
     await quiet(chrome.tabs.update(tab.id, { url: a.url, autoDiscardable: false }));
@@ -109,6 +117,25 @@ async function open(a) {
   tellHome();
   return true;
 }
+/** An empty tab next to this one. Glass Home installed as an app has no tabs: a window of its own over it. */
+async function place(next) {
+  const win = await chrome.windows.get(next.windowId);
+  if (win.type === 'normal') return chrome.tabs.create({ windowId: win.id, index: next.index + 1, url: 'about:blank', active: false });
+  return (await chrome.windows.create({ url: 'about:blank', left: win.left, top: win.top, width: win.width, height: win.height })).tabs[0];
+}
+/** A link for a new tab: Chrome opens those only for a real click, so the add-on does it for the phone (remote.js). */
+async function openNext(id, url) {
+  const t = await quiet(chrome.tabs.get(id));
+  if (!t || !/^https?:\/\//i.test(url || '') || Date.now() - commandAt > 5000) return;
+  const tab = await place(t);
+  follow(id, tab.id, url);
+  await ua(tab.id, url);
+  await quiet(chrome.tabs.update(tab.id, { url, active: true, autoDiscardable: false }));
+  if (tab.windowId !== t.windowId) await fullscreen(tab.windowId);
+  tellHome();
+}
+/** A tab that came out of one being watched is the one to run now. Closed again, it hands back to that one. */
+function follow(from, id, url) { const w = S.watch[from]; S.watch[id] = { id: w.id, label: w.label, mode: w.mode, music: w.music, url, from }; S.cur = id; S.front = 'watch'; S.field = null; save(); }
 /** YouTube's TV pages open only for a TV: this one tab says it is one. */
 async function ua(tabId, url) {
   const id = UA_RULE + (tabId % 100000), tv = /^https:\/\/www\.youtube\.com\/tv/.test(url);
@@ -123,26 +150,43 @@ async function inject(tabId, frameId) {
 chrome.webNavigation.onCommitted.addListener(async (d) => {
   await load();
   if (!S.watch[d.tabId] || !/^https?:/.test(d.url)) return;
-  if (d.frameId === 0) { media.delete(d.tabId); if (d.tabId === S.cur) { S.field = null; tellHome(); } }
+  if (d.frameId === 0) { media.delete(d.tabId); step(S.watch[d.tabId], d); if (S.hid) delete S.hid[d.tabId]; if (d.tabId === S.cur) S.field = null; save(); if (d.tabId === S.cur) tellHome(); }
   inject(d.tabId, d.frameId);
 });
-// a site opened a new tab from one you are watching: it is the one to run now
+/** Counts the pages of other sites one could go back to: a page itself only knows about its own site's. */
+function step(w, d) {
+  const site = new URL(d.url).origin, q = d.transitionQualifiers || [];
+  if (!w.land) { w.land = d.url; w.hops = 0; } // where the app opened (Netflix may send you on from its address)
+  else if (site !== w.site) w.hops = q.includes('forward_back') ? Math.max(0, (w.hops || 0) - 1) : (w.hops || 0) + 1;
+  w.site = site; w.doc = d.documentId;
+}
+// went back further than the first page: that is Glass Home, and the site stays open where it was
+chrome.webNavigation.onCommitted.addListener(async (d) => {
+  if (d.frameId !== 0 || d.url !== 'about:blank' || !(d.transitionQualifiers || []).includes('forward_back')) return;
+  await load();
+  if (S.watch[d.tabId]) { S.watch[d.tabId].hops = 0; if (d.tabId === S.cur && S.front === 'watch') goHome(true); await quiet(chrome.tabs.goForward(d.tabId)); }
+});
+// a site opened a new tab from one you are watching
 chrome.webNavigation.onCreatedNavigationTarget.addListener(async (d) => {
   await load();
-  const from = S.watch[d.sourceTabId];
-  if (!from || S.watch[d.tabId]) return;
-  S.watch[d.tabId] = { ...from, url: d.url }; S.cur = d.tabId; S.front = 'watch'; save();
+  if (!S.watch[d.sourceTabId] || S.watch[d.tabId]) return;
+  follow(d.sourceTabId, d.tabId, d.url);
   await quiet(chrome.tabs.update(d.tabId, { active: true, autoDiscardable: false }));
   inject(d.tabId, 0);
   tellHome();
 });
 chrome.tabs.onRemoved.addListener(async (id) => {
   await load();
-  media.delete(id);
-  if (id === S.home) { S.home = 0; save(); chrome.power.releaseKeepAwake(); return; }
+  media.delete(id); wokeAt.delete(id); if (S.hid) delete S.hid[id];
+  if (id === S.home) { S.home = 0; save(); stayOn(); return; }
   if (!S.watch[id]) return;
+  const from = S.watch[id].from;
   delete S.watch[id];
-  if (S.cur === id) { S.cur = Number(Object.keys(S.watch).pop() || 0); save(); if (S.front === 'watch') goHome(false); else tellHome(); } else { save(); tellHome(); }
+  if (S.cur === id && S.front === 'watch' && S.watch[from]) { // a sign-in window, say: back to the page that opened it
+    S.cur = from; S.field = null; save();
+    const t = await quiet(chrome.tabs.update(from, { active: true })); if (t) await quiet(chrome.windows.update(t.windowId, { focused: true }));
+    tellHome();
+  } else if (S.cur === id) { S.cur = S.watch[from] ? from : Number(Object.keys(S.watch).pop() || 0); save(); if (S.front === 'watch') goHome(false); else tellHome(); } else { save(); tellHome(); }
 });
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   await load();
@@ -212,7 +256,7 @@ const realClick = (tabId, x, y) => real(tabId, async (cmd) => {
   // the bar pushes the page down by its height: aim after it has settled
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cmd('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
 });
-let wokeAt = 0;
+const wokeAt = new Map(); // tab -> when it last got one
 /** A page may ask for this only when you just did something, or (the next episode) once a minute where it was allowed before. */
 function mayWake(w, top) {
   let site = ''; try { site = new URL(top).origin; } catch (e) { return false; }
@@ -224,8 +268,8 @@ function mayWake(w, top) {
 /** Chrome would not start sound without a click on the page: stand in for that click in every frame, then play again.
     A frame from another site is a debugging target of its own (a session under the tab's). */
 async function wake(tabId, frameId) {
-  if (Date.now() - wokeAt < 4000) return;
-  wokeAt = Date.now();
+  if (Date.now() - (wokeAt.get(tabId) || 0) < 4000) return;
+  wokeAt.set(tabId, Date.now());
   const kids = [], heard = (src, method, p) => { if (src.tabId === tabId && method === 'Target.attachedToTarget' && p.targetInfo.type === 'iframe') kids.push(p.sessionId); };
   chrome.debugger.onEvent.addListener(heard);
   const press = async (sessionId) => {
@@ -254,9 +298,11 @@ async function sound(data) {
 // ---- messages ------------------------------------------------------------------------------------------------------------------------------------
 async function fromPage(m, sender) {
   await load();
+  if (m.m === 'sight') { if (sender.tab.id === S.home && sender.documentId === S.homeDoc) sight(S.home, m.hidden); return true; }
   if (sender.tab.id !== S.home) { S.home = sender.tab.id; save(); quiet(chrome.tabs.update(S.home, { autoDiscardable: false })); }
   if (m.m === 'hi') {
-    chrome.power.requestKeepAwake('display');
+    if (sender.documentId !== S.homeDoc) { S.homeDoc = sender.documentId; S.dark = false; } // loaded anew: its screen is on
+    save(); stayOn();
     const d = await screens();
     toHome({ m: 'hello', version: chrome.runtime.getManifest().version, display: d.info, vol: S.vol, muted: S.muted, fill: S.fill, autoTv: S.autoTv });
     tellHome();
@@ -268,12 +314,14 @@ async function fromPage(m, sender) {
   if (m.m === 'panel') { if (S.cur) send(S.cur, { t: 'panel', kind: m.kind, text: m.text }, 0); return true; }
   if (m.m === 'tv') { await toTv(sender.tab.windowId); tellHome(); return true; }
   if (m.m === 'full') { const w = await chrome.windows.get(sender.tab.windowId); await fullscreen(w.id, w.state !== 'fullscreen'); tellHome(); return true; }
-  if (m.m === 'awake') { if (m.on) chrome.power.requestKeepAwake('display'); else chrome.power.releaseKeepAwake(); return true; }
+  if (m.m === 'awake') { S.dark = !m.on; save(); stayOn(); return true; }
   if (m.m === 'set') { for (const k of ['fill', 'autoTv']) if (k in m) { S[k] = !!m[k]; chrome.storage.local.set({ [k]: S[k] }); } for (const t of Object.keys(S.watch)) send(+t, { t: 'cfg', cfg: { fill: S.fill } }); save(); return true; }
   if (m.m === 'say') return sound(String(m.data || ''));
   if (m.m === 'hush') { quiet(chrome.runtime.sendMessage({ g: 'hush' })); return true; }
   return null;
 }
+/** The setup page next to Glass Home only wants to know that the add-on is there. */
+async function setup(m, sender) { if (m.m === 'hi') quiet(chrome.tabs.sendMessage(sender.tab.id, { g: 'ext', m: { m: 'hello', version: chrome.runtime.getManifest().version } }, { frameId: 0 })); return true; }
 const parents = new Map(); // a frame never moves to another page: remembered
 async function parentOf(tabId, frameId) {
   if (!Number.isInteger(frameId) || frameId <= 0) return null;
@@ -285,6 +333,7 @@ async function fromTab(m, sender) {
   await load();
   const id = sender.tab.id, w = S.watch[id];
   if (!w) return null;
+  if (m.g === 'sight') { if (sender.frameId === 0 && (!w.doc || sender.documentId === w.doc)) sight(id, m.hidden); return null; } // a page on its way out is hidden too
   if (m.g === 'hi') return { cfg: { mode: w.mode, fill: S.fill, music: !!w.music, vol: S.vol, muted: S.muted } };
   // between a page and the frames in it: only from a page to its own frame, or from a frame to the page around it
   if (m.g === 'to') { if (await parentOf(id, m.id) === sender.frameId) send(id, m.c, m.id); return null; }
@@ -295,6 +344,8 @@ async function fromTab(m, sender) {
     toHome({ m: 'state', media: playing() });
   } else if (m.g === 'field') { if (id === S.cur && JSON.stringify(m.f) !== JSON.stringify(S.field)) { S.field = m.f; save(); toHome({ m: 'state', field: m.f }); } }
   else if (m.g === 'blocked') { if (mayWake(w, sender.tab.url)) wake(id, sender.frameId); }
+  else if (m.g === 'next') quiet(openNext(id, m.url));
+  else if (m.g === 'real') { const at = Date.now() - commandAt < 5000 && await send(id, { t: 'where' }, 0); if (at) realClick(id, at.x, at.y); } // a window Chrome opens only for a real click
   else if (m.g === 'note') send(id, { t: 'panel', kind: 'note', text: m.text }, 0);
   else if (m.g === 'osd') send(id, { t: 'seek', o: m.o }, 0);
   else if (m.g === 'back') {
@@ -303,13 +354,15 @@ async function fromTab(m, sender) {
     // (or one that sends you straight back to itself)
     const stuck = w.backUrl === m.href && Date.now() - (w.backAt || 0) < 4000;
     w.backUrl = m.href; w.backAt = Date.now(); save();
-    if (m.can && t && t.url !== w.url && !stuck) await quiet(chrome.tabs.goBack(id)); else goHome(true);
+    if (t && !stuck && t.url !== w.url && t.url !== w.land && (m.can || w.hops > 0)) send(id, { t: 'goback' }, 0); // the page does it: chrome.tabs.goBack skips pages that never had a real click
+    else if (S.watch[w.from]) await quiet(chrome.tabs.remove(id)); // it came out of another tab: close it, that one is next
+    else goHome(true);
   }
   return null;
 }
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if (!m || !sender.tab) return false;
-  const work = m.g === 'page' ? (isHome(sender.url) && sender.frameId === 0 ? fromPage(m.m || {}, sender) : null) : fromTab(m, sender);
+  const work = m.g !== 'page' ? fromTab(m, sender) : sender.frameId !== 0 ? null : isHome(sender.url) ? fromPage(m.m || {}, sender) : setup(m.m || {}, sender);
   if (!work) return false;
   work.then(answer, () => answer(null));
   return true;
@@ -323,7 +376,7 @@ chrome.system.display.onDisplayChanged.addListener(() => {
   clearTimeout(shownT);
   shownT = setTimeout(async () => { // Windows reports several changes while it sorts the screens out
     await load();
-    const d = await screens(), t = await homeTab(), had = S.tv; S.tv = !!d.tv; save();
+    const d = await screens(), t = await homeTab(), had = S.tv; S.tv = !!d.tv; save(); stayOn();
     if (d.tv && !had) {
       if (t) {
         // whatever else was open in that window (your mail) stays off the TV

@@ -8,7 +8,7 @@
   Object.defineProperty(window, '__glassMain', { value: true });
   const host = location.hostname.replace(/^www\./, '');
   const NETFLIX = /(^|\.)netflix\.com$/.test(host), YT = /(^|\.)youtube(-nocookie)?\.com$/.test(host);
-  let want = 100, muted = false, cfg = {}, lastSent = '', sentAt = 0;
+  let want = 100, muted = false, told = false, cfg = {}, lastSent = '', sentAt = 0;
   const say = (s) => document.dispatchEvent(new CustomEvent('glass:state', { detail: JSON.stringify(s) }));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -18,6 +18,10 @@
     if (known.has(el)) return;
     known.add(el);
     for (const t of ['playing', 'pause', 'seeked', 'ratechange', 'durationchange', 'ended', 'emptied']) el.addEventListener(t, () => { if (t === 'playing') loud(el); soon(); });
+    let from = 0, times = 0; // many sites put the volume they remember back just after a film starts
+    el.addEventListener('playing', () => { from = Date.now(); times = 0; });
+    el.addEventListener('volumechange', () => { if (Date.now() - from < 4000 && times++ < 6 && !muted && Math.abs(el.volume - want / 100) > 0.01) el.volume = want / 100; });
+    if (told && !el.paused) loud(el); // it was playing before this script got in
   }
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
@@ -26,6 +30,17 @@
     if (p && p.catch) p.catch((e) => { if (e && e.name === 'NotAllowedError' && !this.muted) { refused = this; say({ blocked: 1 }); } });
     return p;
   };
+  const open = window.open;
+  window.open = function () {
+    const real = navigator.userActivation.isActive, w = open.apply(this, arguments);
+    if (!w && !real) say({ popup: String(arguments[0] || 'about:blank') }); // Chrome blocked it: a tap from the phone is not a click to Chrome
+    return w;
+  };
+  // the page's own full screen button wants a real click as well: the phone's tap fills the screen the add-on's way
+  for (const [on, name] of [[Element, 'requestFullscreen'], [Element, 'webkitRequestFullscreen'], [Element, 'webkitRequestFullScreen'], [HTMLVideoElement, 'webkitEnterFullscreen']]) {
+    const was = on.prototype[name];
+    if (was) on.prototype[name] = function () { if (!navigator.userActivation.isActive) say({ full: 1 }); return was.apply(this, arguments); };
+  }
   let refused = null; // Chrome wants a click first: bg.js gives it one, then this plays
   const keys = {}; // the media-key handlers the page set (next track, seek, skip ad)
   if (window.MediaSession) {
@@ -33,8 +48,17 @@
     MediaSession.prototype.setActionHandler = function (a, h) { keys[a] = h; return set.apply(this, arguments); };
   }
   const press = (a, extra) => { const h = keys[a]; if (typeof h !== 'function') return false; try { h({ action: a, ...extra }); return true; } catch (e) { return false; } };
-  /** Sets the phone's volume on a player; sites put their own back when a new film starts, so it is set again then. */
-  function loud(el) { if (el.muted !== muted) el.muted = muted; if (Math.abs(el.volume - want / 100) > 0.01) el.volume = want / 100; }
+  /** Sets the phone's volume on a player. One that the site runs silently is a trailer, and stays that way unless it is
+      a whole film or you asked for sound (force). Without a click Chrome would stop it for being unmuted: get that first. */
+  function loud(el, force) {
+    if (Math.abs(el.volume - want / 100) > 0.01) el.volume = want / 100;
+    if (el.muted === muted) return;
+    if (!muted && !el.paused) {
+      if (!force && !((el.duration > 600 || el.duration === Infinity) && area(el) > innerWidth * innerHeight * 0.5)) return;
+      if (!navigator.userActivation.hasBeenActive) { refused = el; say({ blocked: 1 }); return; }
+    }
+    el.muted = muted;
+  }
 
   function area(el) { if (!el.isConnected) return 0; const r = el.getBoundingClientRect(); return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); }
   function main() {
@@ -105,13 +129,14 @@
       paused: el.paused || el.ended, rate: el.playbackRate, vol: muted ? 0 : want, muted, art: art && art.length ? art[art.length - 1].src : '',
       skip: sk ? words(sk).slice(0, 40) || 'Skip' : '', next: !!keys.nexttrack || !!findNext(), prev: !!keys.previoustrack, cc: captions() };
   }
-  let timer = 0;
+  let timer = 0, last = null; // what the phone was told last
   function soon() { clearTimeout(timer); timer = setTimeout(push, 120); }
   function push() {
     const s = read(), k = s ? JSON.stringify({ ...s, t: 0, behind: 0 }) : '';
     // the phone counts the seconds itself: only changes, jumps and a check every few seconds
-    if (k === lastSent && Date.now() - sentAt < (s && !s.paused ? 4000 : 20000)) return;
-    lastSent = k; sentAt = Date.now();
+    const jump = s && last && Math.abs(s.t - last.t - (last.paused ? 0 : (Date.now() - sentAt) / 1000 * last.rate)) > 2;
+    if (k === lastSent && !jump && Date.now() - sentAt < (s && !s.paused ? 4000 : 20000)) return;
+    lastSent = k; sentAt = Date.now(); last = s;
     say(s || { none: 1 });
   }
   setInterval(push, 1000);
@@ -164,11 +189,11 @@
   function start(el) { const n = netflix(); if (n) n.play(); else { const p = play.call(el); if (p && p.catch) p.catch((e) => { if (e.name === 'NotAllowedError') { refused = el; say({ blocked: 1 }); } else if (!press('play')) note('This page did not let it play'); }); } }
   function stop(el) { const n = netflix(); if (n) n.pause(); else el.pause(); }
   function run(c) {
-    if (c.a === 'cfg') { cfg = { ...cfg, ...c }; if (c.vol != null) { want = clamp(+c.vol, 0, 100); } if (c.muted != null) muted = !!c.muted; known.forEach((el) => { if (!el.paused) loud(el); }); return; }
-    if (c.a === 'vol') { want = clamp(+c.v, 0, 100); muted = false; known.forEach(loud); const el = main(); if (el) loud(el); soon(); return; }
-    if (c.a === 'mute') { muted = !!c.on; known.forEach(loud); soon(); return; }
+    if (c.a === 'cfg') { cfg = { ...cfg, ...c }; if (c.vol != null) { want = clamp(+c.vol, 0, 100); } if (c.muted != null) muted = !!c.muted; told = true; main(); known.forEach((el) => { if (!el.paused) loud(el); }); return; }
+    if (c.a === 'vol') { want = clamp(+c.v, 0, 100); muted = false; const el = main(); known.forEach((x) => loud(x, x === el)); soon(); return; }
+    if (c.a === 'mute') { muted = !!c.on; const el = main(); known.forEach((x) => loud(x, x === el)); soon(); return; }
     if (c.a === 'again') { lastSent = ''; soon(); return; } // remote.js changed something about the picture
-    if (c.a === 'retry') { if (refused) { const el = refused; refused = null; play.call(el).catch(() => note('Press play once on the laptop')); } return; }
+    if (c.a === 'retry') { if (refused) { const el = refused; refused = null; el.muted = muted; play.call(el).catch(() => note('Press play once on the laptop')); } return; }
     if (c.a === 'skip') { skipAt = 0; const b = findSkip(); if (b) { b.click(); note(words(b).slice(0, 40) || 'Skipped'); soon(); } else if (!press('skipad')) note('Nothing to skip right now'); return; }
     if (c.a === 'cc') { setCaptions(c.on == null ? null : !!c.on); soon(); return; }
     if (c.a === 'next') { if (press('nexttrack')) return; const b = findNext() || named(NEXT); if (b) b.click(); else note('No next one here'); return; }

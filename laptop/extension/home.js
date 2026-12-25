@@ -12,4 +12,6 @@
   window.addEventListener('message', (e) => { if (e.source === window && e.origin === location.origin && e.data && e.data.glassPage) send(e.data.glassPage); });
   chrome.runtime.onMessage.addListener((m) => { if (m && m.g === 'ext') toPage(m.m); });
   send({ m: 'hi' });
+  const sight = () => send({ m: 'sight', hidden: document.hidden }); // the laptop may rest when nobody can see it (bg.js)
+  document.addEventListener('visibilitychange', sight); sight();
 })();

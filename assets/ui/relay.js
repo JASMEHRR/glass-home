@@ -94,12 +94,15 @@
       // this clock may be off: best is the shortest delay seen so far, and later ones are judged against it.
       var first = true, best = Infinity;
       unsub = cmds.onSnapshot(function (snap) {
-        snap.docChanges().forEach(function (ch) {
-          if (ch.type !== 'added') return;
-          var d = ch.doc.data(), late = d.at && d.at.toMillis ? Date.now() - d.at.toMillis() : 0;
+        // several can come in one delivery, in the order of their random names: back to the order they were sent in
+        var list = snap.docChanges().filter(function (ch) { return ch.type === 'added'; }).map(function (ch) { return { doc: ch.doc, d: ch.doc.data() }; });
+        var sent = function (x) { return x.d.at && x.d.at.toMillis ? x.d.at.toMillis() + (x.d.at.nanoseconds || 0) % 1e6 / 1e6 : 9e15; };
+        list.sort(function (a, b) { return sent(a) - sent(b); });
+        list.forEach(function (x) {
+          var d = x.d, late = d.at && d.at.toMillis ? Date.now() - d.at.toMillis() : 0;
           var ok = late < 60000 || (!first && late - best < 60000);
           best = Math.min(best, late);
-          ch.doc.ref.delete().catch(function () { /* someone else cleaned it */ });
+          x.doc.ref.delete().catch(function () { /* someone else cleaned it */ });
           if (ok) { try { opts.onCmd(d); } catch (e) { console.warn('relay command failed: ' + e); } }
         });
         first = false;

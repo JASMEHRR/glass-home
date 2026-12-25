@@ -2,7 +2,7 @@
 <style>body{margin:0;font:18px system-ui;background:#141414;color:#fff}header{display:flex;gap:16px;padding:16px;position:sticky;top:0;background:#222;z-index:5}a{color:#9cf}.wrap{max-width:1000px;margin:20px auto;transform:translateZ(0);overflow:hidden}
 .player{position:relative;width:640px;height:360px;background:#000}.player video{width:100%;height:100%}.ctl{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:10px;opacity:0;transition:opacity .2s}.player.show .ctl{opacity:1}.skip{position:absolute;right:20px;bottom:70px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:30px}.card{height:140px;background:#333;border-radius:10px;cursor:pointer;display:grid;place-items:center}.card:hover{background:#555}#log{position:fixed;right:0;bottom:0;background:#000;font-size:12px;padding:6px;max-width:300px}</style>
-<header><a href="#home" id="logo">TestTube</a><form id="f"><input id="q" name="q" placeholder="Search films"><button>Go</button></form><button id="menu" aria-haspopup="true">Menu</button><a href="small.html?second=1" id="second">Second page</a><a href="small.html?tab=1" target="_blank" id="newtab">New tab</a></header>
+<header><a href="#home" id="logo">TestTube</a><form id="f"><input id="q" name="q" placeholder="Search films"><button>Go</button></form><button id="menu" aria-haspopup="true">Menu</button><a href="small.html?second=1" id="second">Second page</a><a href="small.html?tab=1" target="_blank" id="newtab">New tab</a><button id="signin">Sign in</button><a href="#" id="other">Another site</a><button id="ad">Ad</button></header>
 <div class="wrap"><div class="player" id="p"><video id="v" src="/media/film.mp4" preload="metadata"><track kind="subtitles" srclang="en" label="English" src="data:text/vtt,WEBVTT%0A%0A00:00.000%20--%3E%2003:59.000%0AHello%20subs" default></video><button class="skip" id="skip" hidden>Skip Intro</button><div class="ctl"><button id="pp">Play</button><button id="mute">Mute</button><button id="fs">Full screen</button></div></div>
 <div class="grid" id="g"></div><p style="height:1800px">Long page</p><button id="bottom">Bottom button</button></div>
 <dialog id="d"><p>A dialog</p><button id="dc" aria-label="Close">x</button></dialog>
@@ -11,10 +11,18 @@
 if(/yt=1/.test(location.search)){ // built like YouTube's: the picture sits in a box without height and is sized by the page
   const v=document.getElementById('v'),b=document.createElement('div');b.id='box';b.style.cssText='position:relative;z-index:1';v.before(b);b.append(v);
   const size=()=>{v.style.cssText='position:absolute;left:0;top:0;width:640px;height:360px'};size();addEventListener('resize',size)}
+if(/own=1/.test(location.search))document.getElementById('v').addEventListener('playing',(e)=>setTimeout(()=>{e.target.volume=.5},300)); // remembers its own volume
+if(/trailer=1/.test(location.search)){const v=document.getElementById('v');v.muted=true;v.play()} // runs a silent trailer by itself
+if(/silent=1/.test(location.search)){const v=document.getElementById('v');Object.defineProperty(v,'duration',{get:()=>5400});document.getElementById('p').style.cssText='position:fixed;inset:0;width:100vw;height:100vh;z-index:9';v.muted=true;v.play()} // a whole film the site starts without sound
 const $=(i)=>document.getElementById(i),log=(t)=>{(window.LOG=window.LOG||[]).push(t);$('log').textContent=t};
 for(let i=1;i<=12;i++){const c=document.createElement('div');c.className='card';c.tabIndex=0;c.setAttribute('role','button');c.id='c'+i;c.textContent='Film '+i;c.onclick=(e)=>{log('card '+i);if(i===1)$('v').play()};$('g').append(c)}
 let t=0;$('p').addEventListener('mousemove',()=>{$('p').classList.add('show');clearTimeout(t);t=setTimeout(()=>$('p').classList.remove('show'),2500)});
 $('pp').onclick=()=>{$('v').paused?$('v').play():$('v').pause();log('pp')};$('mute').onclick=()=>{log('mute')};$('fs').onclick=()=>{$('p').requestFullscreen().then(()=>log('fs ok'),(e)=>log('fs no '+e.name))};
 $('v').addEventListener('timeupdate',()=>{$('skip').hidden=!($('v').currentTime>20&&$('v').currentTime<60)});$('skip').onclick=()=>{$('v').currentTime=60;log('skipped')};
 $('f').onsubmit=(e)=>{e.preventDefault();log('search '+$('q').value)};$('q').addEventListener('input',()=>log('typing '+$('q').value));$('menu').onclick=()=>{$('d').showModal();log('menu')};$('dc').onclick=()=>{$('d').close();log('closed')};$('bottom').onclick=()=>log('bottom');
+$('ad').onclick=()=>{log(window.open('http://ads.example/pop','_blank')?'window':'blocked')};
+$('signin').onclick=()=>{log(window.open('small.html?login=1','login','width=500,height=600')?'window':'blocked')}; // a sign-in window that closes itself when it is done
+if(/login=1/.test(location.search))setTimeout(()=>close(),2500);
+if(/jump=1/.test(location.search))location.replace('//127.0.0.1:'+location.port+'/sites/small.html?other=1');
+$('other').href='//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port+'/sites/small.html?other=1';
 </script>

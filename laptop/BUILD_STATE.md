@@ -25,20 +25,31 @@ Finish line:
 - Ascend repo `public/tv/index.html`: the phone page. `laptop/build.mjs` copies everything into `ASCEND/public/tv/`.
 
 ## Stages
-1. doing: plan, spikes (debugger bar shows even in full screen: only a last resort; YouTube TV UI works with a TV user agent).
-2. todo: Glass Home in the browser (bridge, scaling, mouse, laptop wording, start screen, auto link).
-3. todo: add-on (open, home, back, media, pointer, D-pad, typing, volume, overlay).
-4. todo: phone page for the laptop + WebRTC link.
-5. todo: in-page player (YouTube links, own videos), offline shell, setup page.
-6. todo: tests (local fake backend + real Chrome; live check), code review, security review.
-7. todo: deploy, guide, handover.
+1. done: plan and spikes.
+2. done: Glass Home in the browser (bridge, scaling, mouse, laptop wording, start panel, links itself).
+3. done: add-on (open, home, back, media, pointer, arrows, typing, volume, overlay, TV plugged in).
+4. done: phone page for the laptop, direct WebRTC link, Firestore as the fallback.
+5. done: in-page player (YouTube links, own videos), offline copy, setup page.
+6. done: tests, code review, security review.
+7. done: live at https://ascend-delta-sage.vercel.app/tv/home/ ; checked there with the real account and the real download.
 
-## Now
-Stage 2.
+## Not checked (cannot be from here)
+- Signed-in Netflix, Prime Video and JioHotstar players (never played; their controls are written from how those
+  players work, and tested on pages built the same way).
+- A real second screen: the TV being plugged in is tested with a stand-in for Chrome's list of screens. Real Chrome on
+  Windows does flag a laptop's own panel as internal, which is what tells the TV apart.
+- BATMINI itself (off until JasMehr lands).
 
 ## Blocked (needs JasMehr)
 - Loading the add-on into Chrome on BATMINI (about a minute; guide on the setup page).
 
 ## How to run and test
 - Build: `node laptop/build.mjs` (writes into E:/imp/projects/ASCEND/public/tv/home and the add-on zip).
-- Tests: `node laptop/test/<name>.mjs` (playwright-core from E:/imp/projects/watch-party, scratch in E:/imp/scratch/glass).
+- Tests: `node laptop/test/<name>.mjs` (playwright-core from E:/imp/projects/watch-party, scratch in E:/imp/scratch/glass),
+  about a minute each, three at a time (seven made Chrome crash): addon, frames, phone, pair, player, appwin (installed
+  as an app), volume, hidden (a film has covered Glass Home for long), untouched (a page that only the phone runs), flows
+  (Back across sites, sign-in windows, resting, two TVs), looks (pictures only), live (the real site and download).
+- Every question Playwright asks a page (evaluate) counts as a real click on it, and Chrome lets a clicked page do more:
+  sound, new windows, Back. Test anything that depends on that as untouched.mjs does, from the add-on's side.
+  `node test/ui.test.js` covers the screens shared with the TV.
+- After changing the add-on, raise "version" in laptop/extension/manifest.json: Glass Home then says a newer one is out.
