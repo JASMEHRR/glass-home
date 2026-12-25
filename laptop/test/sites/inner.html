@@ -1,3 +1,3 @@
 <!doctype html><meta charset="utf-8"><title>Player</title><style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}button{position:absolute;left:20px;bottom:20px;font-size:20px}</style>
 <video id="v" src="/media/film.mp4"></video><button id="b">Play inside</button>
-<script>const v=document.getElementById('v'),b=document.getElementById('b');window.LOG=[];b.onclick=()=>{LOG.push('inside');v.paused?v.play():v.pause()};v.onplay=()=>{b.textContent='Pause inside'};v.onpause=()=>{b.textContent='Play inside'}</script>
+<script>const v=document.getElementById('v'),b=document.getElementById('b');window.LOG=[];window.HEARD=[];addEventListener('message',(e)=>HEARD.push(JSON.stringify(e.data)));b.onclick=()=>{LOG.push('inside');v.paused?v.play():v.pause()};v.onplay=()=>{b.textContent='Pause inside'};v.onpause=()=>{b.textContent='Play inside'}</script>

@@ -48,6 +48,9 @@
     if ('field' in m) Ext.field = m.field;
     if (!kit) return; // the screens are not there yet: start() reads all of this
     if (m.m === 'plugged') kit.toast('TV connected: Glass Home moved to it');
+    if (m.m === 'hello') {
+      fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) { Ext.old = v.addon && v.addon !== Ext.version ? v.addon : ''; if (Ext.old) kit.toast('A newer add-on is out: Command Center, Add-on', 6000); }).catch(function () { /* offline */ });
+    }
     if (m.m === 'hello') { fillPref = m.fill !== false; autoTv = !!m.autoTv; paintStart(); kit.pushAll(); if (kit.top() === 'settings') kit.S.settings.render(); }
     if ((m.m === 'hello' || 'front' in m) && kit.top() === 'command') { kit.status(); kit.S.command.render(); }
     tellPhone();
@@ -274,7 +277,7 @@
       ];
     };
     C.squares[1] = { label: 'Apps', i: ico(I.grid, 46), a: function () { S.settings.sec = 4; window.UI.go('settings'); } };
-    C.squares[2] = { label: 'Add-on', i: ico(plug, 46), a: function () { if (Ext.on) kit.toast('The add-on is on (version ' + Ext.version + ')'); else location.href = 'setup.html'; } };
+    C.squares[2] = { label: 'Add-on', i: ico(plug, 46), a: function () { if (Ext.on && !Ext.old) kit.toast('The add-on is on (version ' + Ext.version + ')'); else location.href = 'setup.html'; } };
 
     var secs = S.settings.sections, find = function (n) { return secs.filter(function (s) { return s.name === n; })[0]; };
     var onOff = function (v) { return v ? 'On' : 'Off'; };
@@ -295,7 +298,7 @@
     find('About').rows = function () { return [{ lbl: 'GLASS HOME' }, { b: 'Made for JasMehr', s: 'The laptop version: any TV with HDMI, your phone as the remote', val: '' }, { b: 'Credits', s: 'dumbtv (MIT), tvOS Launcher (Apache-2.0), halo-tv (MIT), qrcode-generator (MIT), photo by Takayuki Suzuki (CC BY-SA 2.0)', val: '' }]; };
     secs.splice(5, 0, { name: 'This laptop', icon: screenI, rows: function () {
       return [{ lbl: 'ADD-ON' },
-        { b: 'Glass Home add-on', s: Ext.on ? 'Your phone runs every site Glass Home opens' : 'Lets your phone run Netflix, Stremio, YouTube and any site', val: Ext.on ? 'On' : 'Add it', a: function () { if (!Ext.on) location.href = 'setup.html'; } },
+        { b: 'Glass Home add-on', s: Ext.on ? 'Your phone runs every site Glass Home opens' : 'Lets your phone run Netflix, Stremio, YouTube and any site', val: Ext.old ? 'Update it' : Ext.on ? 'On' : 'Add it', a: function () { if (!Ext.on || Ext.old) location.href = 'setup.html'; } },
         { b: 'Videos fill the screen', s: 'A video that starts small is made big by itself', val: Ext.on ? onOff(fillPref) : 'Needs the add-on', a: function () { if (Ext.on) setting('fill', fillPref ? 'off' : 'on'); } },
         { b: 'Open when a TV is plugged in', s: 'Glass Home comes up on the TV by itself (Chrome must be running)', val: Ext.on ? onOff(autoTv) : 'Needs the add-on', a: function () { if (Ext.on) setting('autoTv', autoTv ? 'off' : 'on'); } },
         { lbl: 'THIS SCREEN' },

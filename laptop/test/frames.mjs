@@ -28,13 +28,18 @@ await step('film in a frame from another site', async () => {
   await cmd({ t: 'key', k: 'back' }); await sleep(400);
   ok('back makes it small', (await box()).w < 900, await box());
   await sleep(5200); // arrows leave watching mode after a while: walk from the page into the frame
-  for (const x of ['down', 'down', 'down']) { await cmd({ t: 'key', k: x }); await sleep(800); }
-  const where = async () => ({ top: await F.evaluate(() => document.activeElement.id), in: await inner().evaluate(() => document.activeElement.id) });
-  console.log('       arrows went to', await where()); await F.screenshot({ path: T.SCRATCH + '/c-frame-arrows.png' });
+  const where = async () => (await F.evaluate(() => document.activeElement.id)) + '/' + (await inner().evaluate(() => document.activeElement.id)), path = [];
+  for (const x of ['up', 'up', 'down', 'down', 'up']) { await cmd({ t: 'key', k: x }); await sleep(800); path.push(x + ' ' + await where()); }
+  await F.screenshot({ path: T.SCRATCH + '/c-frame-arrows.png' });
+  ok('the arrows walk into the frame and out again', path.some((p) => /\/b$/.test(p)) && /^top/.test(path[1].slice(3)), path);
+  const heard = [...await F.evaluate(() => HEARD), ...await inner().evaluate(() => HEARD)];
+  ok('pages hear nothing they could use', heard.length > 0 && heard.every((h) => /^\{"glass(Who|Here)":[^{}]*\}$/.test(h)), heard.slice(0, 5));
 });
 await step('a page made for a remote', async () => {
   const P = await open(T.BASE + '/sites/tvkeys.html', 'tvkeys');
   await cmd({ t: 'key', k: 'down' }); await cmd({ t: 'key', k: 'down' }); await cmd({ t: 'key', k: 'up' }); await cmd({ t: 'key', k: 'ok' }); await cmd({ t: 'key', k: 'back' }); await sleep(300);
+  await L.sw.evaluate(() => { commandAt = 0; wokeAt = 0; }); await P.evaluate(() => document.dispatchEvent(new CustomEvent('glass:state', { detail: '{"blocked":1}' }))); await sleep(700);
+  ok('a page cannot ask for a click by itself', (await L.sw.evaluate(() => wokeAt)) === 0);
   ok('gets the keys as they are', JSON.stringify(await P.evaluate(() => LOG)) === '[40,40,38,13,27]', await P.evaluate(() => LOG));
   ok('film in the tab left behind is paused', (await F.frames().find((f) => /inner/.test(f.url())).evaluate(() => v.paused)));
   await cmd({ t: 'say', text: 'what is the time' }); await sleep(2600);

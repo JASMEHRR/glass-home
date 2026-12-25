@@ -1,3 +1,3 @@
 <!doctype html><meta charset="utf-8"><title>Framed film</title><style>body{margin:0;background:#233;color:#fff;font:18px system-ui}main{max-width:900px;margin:30px auto}iframe{width:800px;height:450px;border:0;display:block}</style>
 <main><button id="top">Top button</button><iframe id="f" allow="autoplay; fullscreen" allowfullscreen></iframe><button id="below">Below button</button></main>
-<script>document.getElementById('f').src='http://127.0.0.1:'+location.port+'/sites/inner.html';window.LOG=[];document.getElementById('below').onclick=()=>LOG.push('below');document.getElementById('top').onclick=()=>LOG.push('top')</script>
+<script>document.getElementById('f').src='http://127.0.0.1:'+location.port+'/sites/inner.html';window.LOG=[];window.HEARD=[];addEventListener('message',(e)=>HEARD.push(JSON.stringify(e.data)));document.getElementById('below').onclick=()=>LOG.push('below');document.getElementById('top').onclick=()=>LOG.push('top')</script>

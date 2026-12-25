@@ -7,7 +7,7 @@
   if (window.__glassRemote) return;
   const EXT = typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id);
   const TOP = window === window.top;
-  let cfg = { mode: 'web', token: '', fill: true, music: false };
+  let cfg = { mode: 'web', fill: true, music: false };
   const tell = (m) => { if (EXT) { try { chrome.runtime.sendMessage(m).catch(() => {}); } catch (e) { /* the add-on was reloaded: this copy is on its own */ } } };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -197,7 +197,23 @@
 
   // ---- pointer --------------------------------------------------------------------------------------------
   const isFrame = (el) => !!el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME');
-  function toFrame(f, c) { try { f.contentWindow.postMessage({ glassFrame: cfg.token, c }, '*'); } catch (e) { /* gone */ } }
+  /* A frame inside this page (another site's player) has its own copy of this script. Commands for it, and what it says
+     back, go through the add-on's background, where no page can listen or join in. Only a question with a random number
+     goes to the frame's window directly: the copy in there answers it through the background, which is how this page
+     learns the number the browser knows that frame by. */
+  const numbers = new WeakMap(), waiting = new WeakMap(), asked = new Map(), askedAt = new WeakMap();
+  function toFrame(f, c) {
+    const w = f.contentWindow, id = w && numbers.get(w);
+    if (id) { tell({ g: 'to', id, c }); return; }
+    if (w && EXT) { waiting.set(w, c); askFrame(w); }
+  }
+  function askFrame(w) {
+    if (Date.now() - (askedAt.get(w) || 0) < 300) return;
+    askedAt.set(w, Date.now());
+    const q = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join('');
+    asked.set(q, w); if (asked.size > 60) asked.delete(asked.keys().next().value);
+    try { w.postMessage({ glassWho: q }, '*'); } catch (e) { /* gone */ }
+  }
   function inFrame(f, x, y) { const r = f.getBoundingClientRect(); return { x: (x - r.left - f.clientLeft) * (f.clientWidth ? f.offsetWidth / r.width : 1), y: (y - r.top - f.clientTop) * (f.clientHeight ? f.offsetHeight / r.height : 1) }; }
   function showCur() { const u = layer(); u.cur.style.transform = `translate(${px}px, ${py}px)`; if (!u.cur.classList.contains('on')) { raise(); u.cur.classList.add('on'); } clearTimeout(curT); curT = setTimeout(() => u.cur.classList.remove('on'), 5000); }
   function pointer(c) {
@@ -296,7 +312,7 @@
     u.ring.classList.add('on');
   }
   function hideRing() { clearInterval(ringF); if (ui) ui.ring.classList.remove('on'); if (!TOP) tellUp({ ring: null }); }
-  function tellUp(m) { try { window.parent.postMessage({ glassUp: cfg.token, ...m }, '*'); } catch (e) { /* no parent */ } }
+  function tellUp(d) { tell({ g: 'up', d }); }
   function focusOn(p, dir) {
     spot = p.el; navAt = Date.now();
     clearTimeout(ringT); ringT = setTimeout(hideRing, 9000);
@@ -570,20 +586,24 @@
     else if (c.t === 'panel') panel(c.kind, String(c.text || ''));
     else if (c.t === 'osd') osd(c.l, c.r, c.p);
     else if (c.t === 'seek') showSeek(c.o);
+    else if (c.t === 'child') { const w = asked.get(c.q); if (!w) return; asked.delete(c.q); numbers.set(w, c.from); const todo = waiting.get(w); if (todo) { waiting.delete(w); tell({ g: 'to', id: c.from, c: todo }); } }
+    else if (c.t === 'up') fromFrame(c.from, c.d || {});
     else if (c.t === 'cfg') { cfg = { ...cfg, ...c.cfg }; media({ a: 'cfg', ...c.cfg }); }
   }
   window.addEventListener('message', (e) => {
-    const d = e.data;
-    if (!d || typeof d !== 'object' || !cfg.token) return;
-    if (d.glassFrame === cfg.token && e.source === window.parent && !TOP) { run(d.c); return; }
-    if (d.glassUp !== cfg.token) return;
-    const f = all('iframe,frame').find((x) => x.contentWindow === e.source); // a frame inside this page speaking
-    if (!f) return;
+    const d = e.data, w = e.source;
+    if (!EXT || !d || typeof d !== 'object' || !w) return;
+    if (typeof d.glassWho === 'string' && w === window.parent && !TOP) tell({ g: 'me', q: d.glassWho.slice(0, 60) });
+    else if (d.glassHere && w !== window && w.parent === window) askFrame(w);
+  });
+  function fromFrame(number, d) {
+    const list = all('iframe,frame'), f = list.find((x) => x.contentWindow && numbers.get(x.contentWindow) === number);
+    if (!f) { list.forEach((x) => x.contentWindow && !numbers.has(x.contentWindow) && askFrame(x.contentWindow)); return; }
     const r = f.getBoundingClientRect();
     if ('ring' in d) { if (d.ring) { const q = { left: r.left + f.clientLeft + d.ring.x, top: r.top + f.clientTop + d.ring.y, width: d.ring.w, height: d.ring.h }; if (TOP) ringAt(q); else tellUp({ ring: { x: q.left, y: q.top, w: q.width, h: q.height } }); } else if (TOP) { if (ui) ui.ring.classList.remove('on'); } else tellUp({ ring: null }); }
     if (d.edge) { spot = f; const list = picks(1).filter((p) => p.el !== f).map((p) => ({ ...p, s: score(r, p.r, d.edge) })).filter((p) => p.s < Infinity).sort((a, b) => a.s - b.s).slice(0, 12).find(onTop); if (list) focusOn(list, d.edge); else if (!TOP) tellUp({ edge: d.edge }); }
     if ('fill' in d) { if (d.fill) fill(f); else unfill(); }
-  });
+  }
 
   window.__glassRemote = { run, note, osd, panel, back };
   if (EXT) {
@@ -592,6 +612,7 @@
       if (m.c && m.c.t === 'where') { if (TOP) answer({ x: px, y: py }); return; } // for a real click (bg.js)
       run(m.c);
     });
+    if (!TOP) window.parent.postMessage({ glassHere: 1 }, '*'); // the page around this one asks for the number
     chrome.runtime.sendMessage({ g: 'hi', top: TOP }).then((r) => { if (r && r.cfg) run({ t: 'cfg', cfg: r.cfg }); }).catch(() => {});
     setInterval(autoFill, 1000);
     if (TOP) addEventListener('pagehide', () => tell({ g: 'media', s: null }));

@@ -37,6 +37,8 @@ await step('through Ascend only', async () => {
   ok('a one second slide costs few writes', w <= 18, w);
 });
 await step('links without the add-on', async () => {
+  await p.goto(T.BASE + '/tv/?text=' + encodeURIComponent('Look https://example.org/film')); await until('laptop', async () => /Laptop/.test(await p.textContent('#statusText')), 6000); await sleep(600);
+  ok('a link to a site it does not know waits for a tap', await p.locator('#linkGo').isVisible() && (await p.inputValue('#link')) === 'https://example.org/film' && (await st()).front === 'home');
   await p.goto(T.BASE + '/tv/?title=Look&text=' + encodeURIComponent('Watch this https://youtu.be/aqz-KE-bpKQ?t=30 now'));
   await until('player opens it', async () => (await st()).front === 'player', 8000);
   ok('a link shared from another app opens on the TV', true); await sleep(3500);

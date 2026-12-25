@@ -22,7 +22,7 @@ function load() {
 }
 function save() { chrome.storage.session.set({ S }); }
 const quiet = (p) => Promise.resolve(p).catch(() => undefined);
-const token = () => crypto.randomUUID();
+let commandAt = 0; // the last thing the phone asked for
 
 // ---- Glass Home's own tab ---------------------------------------------------------------------------------------------
 const isHome = (url) => !!url && url.startsWith(HOME_URL);
@@ -84,13 +84,14 @@ async function open(a) {
   if (!a || !/^https?:\/\//i.test(a.url || '')) return false;
   const home = await homeTab();
   if (!home) return false;
-  const app = { id: String(a.id || 'link'), label: String(a.label || '').slice(0, 40), mode: a.mode === 'tv' ? 'tv' : 'web', music: a.music ? 1 : 0, url: a.url, token: token() };
+  const app = { id: String(a.id || 'link'), label: String(a.label || '').slice(0, 40), mode: a.mode === 'tv' ? 'tv' : 'web', music: a.music ? 1 : 0, url: a.url };
+  commandAt = Date.now();
   const old = Object.keys(S.watch).map(Number).find((id) => S.watch[id].id === app.id);
   let tab = old ? await quiet(chrome.tabs.get(old)) : null;
   // the picture you leave stops; music goes on, unless this is something else to listen to or watch with sound
   if (S.cur && S.cur !== (tab && tab.id)) command({ t: 'media', a: 'pause' });
   if (tab) {
-    if (a.go || a.search) { S.watch[tab.id] = { ...S.watch[tab.id], mode: app.mode, search: a.search || '' }; await ua(tab.id, a.url); await quiet(chrome.tabs.update(tab.id, { url: a.url })); }
+    if (a.go) { S.watch[tab.id] = { ...S.watch[tab.id], mode: app.mode }; await ua(tab.id, a.url); await quiet(chrome.tabs.update(tab.id, { url: a.url })); }
   } else {
     const win = await chrome.windows.get(home.windowId);
     if (win.type === 'normal') tab = await chrome.tabs.create({ windowId: win.id, index: home.index + 1, url: 'about:blank', active: false });
@@ -98,7 +99,6 @@ async function open(a) {
       const w = await chrome.windows.create({ url: 'about:blank', left: win.left, top: win.top, width: win.width, height: win.height });
       tab = w.tabs[0];
     }
-    app.search = a.search || '';
     S.watch[tab.id] = app; save();
     await ua(tab.id, a.url);
     await quiet(chrome.tabs.update(tab.id, { url: a.url, autoDiscardable: false }));
@@ -131,7 +131,7 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(async (d) => {
   await load();
   const from = S.watch[d.sourceTabId];
   if (!from || S.watch[d.tabId]) return;
-  S.watch[d.tabId] = { ...from, url: d.url, token: token(), search: '' }; S.cur = d.tabId; S.front = 'watch'; save();
+  S.watch[d.tabId] = { ...from, url: d.url }; S.cur = d.tabId; S.front = 'watch'; save();
   await quiet(chrome.tabs.update(d.tabId, { active: true, autoDiscardable: false }));
   inject(d.tabId, 0);
   tellHome();
@@ -171,6 +171,7 @@ const send = (tabId, c, frameId) => quiet(chrome.tabs.sendMessage(tabId, { g: 'c
 async function command(c) {
   await load();
   if (!c || typeof c !== 'object') return;
+  commandAt = Date.now();
   const id = S.cur, w = S.watch[id];
   if (c.t === 'vol' || (c.t === 'key' && c.k === 'mute')) {
     if (c.t === 'vol') { S.vol = Math.max(0, Math.min(100, Math.round(c.v != null ? +c.v : S.vol + (+c.by || 0)))) || 0; S.muted = false; } else S.muted = !S.muted;
@@ -212,6 +213,14 @@ const realClick = (tabId, x, y) => real(tabId, async (cmd) => {
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cmd('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
 });
 let wokeAt = 0;
+/** A page may ask for this only when you just did something, or (the next episode) once a minute where it was allowed before. */
+function mayWake(w, top) {
+  let site = ''; try { site = new URL(top).origin; } catch (e) { return false; }
+  const now = Date.now();
+  if (now - commandAt > 30000 && !(w.woke === site && now - (w.wokeAt || 0) > 60000)) return false;
+  w.woke = site; w.wokeAt = now; save();
+  return true;
+}
 /** Chrome would not start sound without a click on the page: stand in for that click in every frame, then play again.
     A frame from another site is a debugging target of its own (a session under the tab's). */
 async function wake(tabId, frameId) {
@@ -265,18 +274,27 @@ async function fromPage(m, sender) {
   if (m.m === 'hush') { quiet(chrome.runtime.sendMessage({ g: 'hush' })); return true; }
   return null;
 }
+const parents = new Map(); // a frame never moves to another page: remembered
+async function parentOf(tabId, frameId) {
+  if (!Number.isInteger(frameId) || frameId <= 0) return null;
+  const k = tabId + ':' + frameId;
+  if (!parents.has(k)) { const f = await quiet(chrome.webNavigation.getFrame({ tabId, frameId })); if (!f) return null; if (parents.size > 500) parents.clear(); parents.set(k, f.parentFrameId); }
+  return parents.get(k);
+}
 async function fromTab(m, sender) {
   await load();
   const id = sender.tab.id, w = S.watch[id];
   if (!w) return null;
-  if (m.g === 'hi') return { cfg: { mode: w.mode, token: w.token, fill: S.fill, music: !!w.music, vol: S.vol, muted: S.muted, search: m.top ? w.search || '' : '' } };
+  if (m.g === 'hi') return { cfg: { mode: w.mode, fill: S.fill, music: !!w.music, vol: S.vol, muted: S.muted } };
+  // between a page and the frames in it: only from a page to its own frame, or from a frame to the page around it
+  if (m.g === 'to') { if (await parentOf(id, m.id) === sender.frameId) send(id, m.c, m.id); return null; }
+  if (m.g === 'up' || m.g === 'me') { const p = await parentOf(id, sender.frameId); if (p != null && p >= 0) send(id, m.g === 'up' ? { t: 'up', from: sender.frameId, d: m.d } : { t: 'child', from: sender.frameId, q: m.q }, p); return null; }
   if (m.g === 'media') {
     if (!media.has(id)) media.set(id, new Map());
     if (m.s && !m.s.none) media.get(id).set(sender.frameId, { s: m.s, at: Date.now() }); else media.get(id).delete(sender.frameId);
     toHome({ m: 'state', media: playing() });
   } else if (m.g === 'field') { if (id === S.cur && JSON.stringify(m.f) !== JSON.stringify(S.field)) { S.field = m.f; save(); toHome({ m: 'state', field: m.f }); } }
-  else if (m.g === 'searched') { w.search = ''; save(); }
-  else if (m.g === 'blocked') wake(id, sender.frameId);
+  else if (m.g === 'blocked') { if (mayWake(w, sender.tab.url)) wake(id, sender.frameId); }
   else if (m.g === 'note') send(id, { t: 'panel', kind: 'note', text: m.text }, 0);
   else if (m.g === 'osd') send(id, { t: 'seek', o: m.o }, 0);
   else if (m.g === 'back') {
