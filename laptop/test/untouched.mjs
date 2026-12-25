@@ -56,6 +56,15 @@ await step('a film a site starts silently', async () => {
   await open('/sites/small.html?silent=1'); await until('sound', async () => { const v = await look(); return v.playing && !v.muted; }, 9000).catch(() => {});
   const v = await look(); ok('gets its sound', v.playing && !v.muted && v.vol === 35, v);
 });
+await step('slow Wi-Fi: the film comes 40 seconds after you asked', async () => {
+  const late = async (ago) => { await L.sw.evaluate(async (ago) => { await load(); commandAt = Date.now() - ago; await chrome.scripting.executeScript({ target: { tabId: S.cur }, world: 'MAIN', func: () => { const v = document.querySelector('video'); v.muted = false; v.play().catch(() => {}); } }); }, ago); };
+  const go = async (host, q) => { await cmd({ t: 'open', url: 'http://' + host + ':' + T.PORT + '/sites/small.html?' + q }); await until('open', async () => (await look())?.url?.endsWith(q), 6000); await sleep(900); }; // a click counts for every page of the same site: use others
+  await go('127.0.0.1', 'again=1'); await L.sw.evaluate(async () => { await load(); S.watch[S.cur].wokeAt = 0; S.watch[S.cur].woke = ''; wokeAt.clear(); });
+  ok('a new page, never clicked', (await look()).clicked === false, await look()); await late(40000);
+  await until('plays', async () => { const v = await look(); return v.playing && !v.muted; }, 5000).catch(() => {}); const v = await look(); ok('it still starts, with sound', v.playing && !v.muted, v);
+  await go('[::1]', 'again=2'); await L.sw.evaluate(async () => { await load(); S.watch[S.cur].wokeAt = Date.now() - 5000; wokeAt.clear(); }); await late(40000); await sleep(1500); const w = await look();
+  ok('but only once for what you pressed', !w.playing, w);
+});
 await step('a film in a frame from another site', async () => {
   await where('/sites/frame.html', ['f']); await open('/sites/frame.html');
   const X = await L.ctx.newPage(); await X.goto(T.BASE + '/sites/frame.html'); const f = await X.evaluate(() => { const r = document.getElementById('f').getBoundingClientRect(); return [r.left, r.top]; }); await X.close(); await cmd({ t: 'tab', a: 'focus' }); await sleep(500);
