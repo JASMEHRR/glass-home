@@ -67,7 +67,7 @@
     if (m.m === 'gone') { Ext.on = false; }
     if (m.m === 'hello') { Ext.on = true; Ext.version = m.version || ''; }
     if (m.m === 'hello' || m.m === 'state') {
-      ['front', 'app', 'label', 'media', 'tabs', 'display', 'full', 'autoTv'].forEach(function (k) { if (k in m) Ext[k] = m[k]; });
+      ['front', 'app', 'label', 'mode', 'media', 'tabs', 'display', 'full', 'autoTv'].forEach(function (k) { if (k in m) Ext[k] = m[k]; });
     }
     if (window.Laptop) window.Laptop.ext(m);
   });
@@ -77,7 +77,7 @@
   /** Opens a web address where the phone can run it: a watch tab (add-on), else the player, else a plain new tab.
       o.go: go to this address even when the app is open already (a title, a search), not just back to its tab. */
   function openUrl(o) {
-    if (Ext.on) { toExt({ m: 'open', app: o }); return true; }
+    if (Ext.on) { if (window.Laptop) window.Laptop.leaving(); toExt({ m: 'open', app: o }); return true; }
     if (window.Laptop && window.Laptop.playUrl(o.url)) return true;
     var w = null;
     try { w = window.open(/youtube\.com\/tv/.test(o.url) ? 'https://www.youtube.com/' : o.url, 'glasswatch'); } catch (e) { w = null; }
@@ -155,7 +155,7 @@
     return openUrl({ id: 'com.stremio.one', label: 'Stremio', mode: 'web', go: 1,
       url: 'https://web.stremio.com/#/detail/' + encodeURIComponent(type) + '/' + encodeURIComponent(id) + (video ? '/' + encodeURIComponent(video) : type === 'movie' ? '/' + encodeURIComponent(id) : '') });
   };
-  function media() { return Ext.media || (window.Laptop && window.Laptop.playerMedia()) || null; }
+  function media() { return (window.Laptop ? window.Laptop.nowMedia() : Ext.media) || null; }
 
   window.GH = {
     kind: 'laptop',
@@ -168,7 +168,7 @@
     launch: function (id) {
       var a = appById(id);
       if (!a) return false;
-      if (a.screen) { window.UI.go(a.screen); return true; }
+      if (a.screen) { if (Ext.on && Ext.front === 'watch') toExt({ m: 'home' }); window.UI.go(a.screen); return true; }
       openUrl({ id: a.id, label: a.label, url: a.url, mode: a.mode, music: a.music || 0 });
       return true;
     },
@@ -183,7 +183,7 @@
     openStremioVideo: function (type, id, video) { return stremio(type, id, video); },
     searchIn: function (app, q) {
       q = String(q || '');
-      if (app === 'youtube') return openUrl({ id: 'org.smarttube.stable', label: 'YouTube', mode: 'tv', go: 1, url: 'https://www.youtube.com/tv', search: q });
+      if (app === 'youtube') return openUrl({ id: 'org.smarttube.stable', label: 'YouTube', mode: 'tv', go: 1, url: 'https://www.youtube.com/tv#/search?q=' + encodeURIComponent(q) });
       if (app === 'stremio') return openUrl({ id: 'com.stremio.one', label: 'Stremio', mode: 'web', go: 1, url: 'https://web.stremio.com/#/search?search=' + encodeURIComponent(q) });
       if (app === 'spotify') return openUrl({ id: 'com.spotify.music', label: 'Spotify', mode: 'web', music: 1, go: 1, url: 'https://open.spotify.com/search/' + encodeURIComponent(q.replace(/^(shuffle|search) /, '')) });
       return false;

@@ -922,7 +922,7 @@
     try { installed = JSON.parse(GH.installed()); } catch (e) { installed = []; }
     var s = { label: pref('tv.name', 'Glass Home'), kind: LAP ? 'laptop' : 'tv', screen: top(), tv: GH.tvState ? GH.tvState() : '', log: J.log.slice(-14), anilist: pref('anilist.user', ''), stremio: !!pref('stremio.key', ''),
       apps: (live.apps || []).map(function (a) { return { id: a.id, label: a.label }; }), installed: installed, apkPage: GH.apkPage() };
-    if (LAP) Object.assign(s, window.Laptop.state());
+    if (LAP) Object.assign(s, window.Laptop.state(), window.Laptop.more());
     Relay.push(s);
   }
   function relayCmd(c) {

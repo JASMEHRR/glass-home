@@ -7,7 +7,7 @@ const require = createRequire('E:/imp/projects/watch-party/package.json');
 const { chromium, devices } = require('playwright-core');
 export const SCRATCH = 'E:/imp/scratch/glass', CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
+export const PORT = +(process.env.PORT || { addon: 8799, frames: 8801, phone: 8802, player: 8803, looks: 8804, pair: 8805 }[path.basename(process.argv[1], '.mjs')] || 8810), BASE = 'http://localhost:' + PORT; // each test on its own, so they can run side by side
 const SITE = SCRATCH + '/site-' + PORT;
 
 let server = null;
@@ -39,6 +39,12 @@ export async function laptop({ addon = true, headless = true, size = { width: 12
   }
   const page = ctx.pages()[0] || await ctx.newPage();
   return { ctx, page, sw, errors };
+}
+/** Glass Home is up, the add-on (if any) has said hello, and the start panel is gone. */
+export async function begin(H, addon = true) {
+  if (addon) await until('hello', () => H.evaluate(() => GH.ext.on), 6000); else await sleep(900);
+  if (await H.evaluate(() => document.getElementById('lapStart').classList.contains('on'))) await H.keyboard.press('Enter');
+  await until('started', () => H.evaluate(() => !document.getElementById('lapStart').classList.contains('on')), 4000); await sleep(150);
 }
 export async function phone({ headless = true } = {}) {
   const browser = await chromium.launch({ executablePath: CHROME, headless, args: ['--mute-audio'] });

@@ -8,6 +8,9 @@
 <dialog id="d"><p>A dialog</p><button id="dc" aria-label="Close">x</button></dialog>
 <div id="log"></div>
 <script>
+if(/yt=1/.test(location.search)){ // built like YouTube's: the picture sits in a box without height and is sized by the page
+  const v=document.getElementById('v'),b=document.createElement('div');b.id='box';b.style.cssText='position:relative;z-index:1';v.before(b);b.append(v);
+  const size=()=>{v.style.cssText='position:absolute;left:0;top:0;width:640px;height:360px'};size();addEventListener('resize',size)}
 const $=(i)=>document.getElementById(i),log=(t)=>{(window.LOG=window.LOG||[]).push(t);$('log').textContent=t};
 for(let i=1;i<=12;i++){const c=document.createElement('div');c.className='card';c.tabIndex=0;c.setAttribute('role','button');c.id='c'+i;c.textContent='Film '+i;c.onclick=(e)=>{log('card '+i);if(i===1)$('v').play()};$('g').append(c)}
 let t=0;$('p').addEventListener('mousemove',()=>{$('p').classList.add('show');clearTimeout(t);t=setTimeout(()=>$('p').classList.remove('show'),2500)});

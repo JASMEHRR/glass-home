@@ -71,6 +71,8 @@
     } catch (e) { /* plain z-index then */ }
   }
   document.addEventListener('fullscreenchange', () => setTimeout(raise, 60));
+  let scrollT = 0; // the highlight stays on its button when the page moves under it
+  addEventListener('scroll', () => { if (!scrollT) scrollT = requestAnimationFrame(() => { scrollT = 0; if (spot && ui && ui.ring.classList.contains('on')) drawRing(); }); }, { capture: true, passive: true });
   let noteT = 0, osdT = 0, curT = 0, ringT = 0;
   function note(text, ms = 2200) { if (!TOP) return; const u = layer(); raise(); u.note.textContent = text; u.note.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => u.note.classList.remove('on'), ms); }
   const time = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -237,7 +239,8 @@
 
   // ---- arrows: a highlight that moves from button to button -----------------------------------------------------
   const PICK = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=combobox],[tabindex]:not([tabindex="-1"]),[contenteditable=""],[contenteditable="true"],[onclick],iframe';
-  let spot = null, navAt = 0;
+  const REAL = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=combobox],[contenteditable=""],[contenteditable="true"],iframe';
+  let spot = null, navAt = 0, ringF = 0;
   function picks(margin) {
     const seen = new Map(), out = [], mw = innerWidth * margin, mh = innerHeight * margin;
     for (const el of all(PICK)) {
@@ -247,6 +250,11 @@
       if (r.width > innerWidth * 0.96 && r.height > innerHeight * 0.9 && !isFrame(el)) continue; // a whole-page wrapper
       if (isFrame(el) && (r.width < 160 || r.height < 90)) continue; // ads and trackers
       seen.set(el, r);
+    }
+    for (const el of [...seen.keys()]) { // something that only takes the focus: a card counts, a row of cards does not
+      if (el.matches(REAL)) continue;
+      let inside = 0;
+      for (const o of seen.keys()) if (o !== el && el.contains(o) && ++inside > 1) { seen.delete(el); break; }
     }
     for (const [el, r] of seen) {
       // a link inside a button-like card of the same size: keep the outer one only
@@ -286,17 +294,18 @@
     if (!u.ring.classList.contains('on')) { raise(); u.ring.style.transition = 'none'; requestAnimationFrame(() => { u.ring.style.transition = ''; }); }
     u.ring.style.transform = `translate(${r.left - pad}px, ${r.top - pad}px)`; u.ring.style.width = r.width + pad * 2 + 'px'; u.ring.style.height = r.height + pad * 2 + 'px';
     u.ring.classList.add('on');
-    clearTimeout(ringT); ringT = setTimeout(hideRing, 9000);
   }
-  function hideRing() { if (ui) ui.ring.classList.remove('on'); if (!TOP) tellUp({ ring: null }); }
+  function hideRing() { clearInterval(ringF); if (ui) ui.ring.classList.remove('on'); if (!TOP) tellUp({ ring: null }); }
   function tellUp(m) { try { window.parent.postMessage({ glassUp: cfg.token, ...m }, '*'); } catch (e) { /* no parent */ } }
   function focusOn(p, dir) {
     spot = p.el; navAt = Date.now();
+    clearTimeout(ringT); ringT = setTimeout(hideRing, 9000);
     if (isFrame(spot)) { hideRing(); toFrame(spot, { t: 'key', k: 'enter-frame', dir }); return; }
     const r = p.r, edge = innerHeight * 0.12;
     if (r.top < edge || r.bottom > innerHeight - edge || r.left < 0 || r.right > innerWidth) spot.scrollIntoView({ block: r.height > innerHeight * 0.7 ? 'nearest' : 'center', inline: r.left < 0 || r.right > innerWidth ? 'center' : 'nearest', behavior: 'smooth' });
     if (!editable(spot)) { try { spot.focus({ preventScroll: true }); } catch (e) { /* not focusable */ } }
     drawRing();
+    clearInterval(ringF); ringF = setInterval(() => { if (spot === p.el && shown(spot)) drawRing(); else clearInterval(ringF); }, 250); // boxes that slide or bounce
     let n = 0; const follow = () => { if (spot === p.el && n++ < 40) { drawRing(); requestAnimationFrame(follow); } else if (spot === p.el) enterSpot(); };
     requestAnimationFrame(follow);
   }
@@ -348,7 +357,7 @@
     (el.isConnected ? el : document.body).dispatchEvent(new KeyboardEvent('keyup', init));
     return ok;
   }
-  let backAt = 0;
+  let escAt = 0;
   function back() {
     navAt = 0;
     const v = film(), a = active();
@@ -368,11 +377,13 @@
       }, 220);
       return;
     }
-    leave();
+    // many pages close what is open on Escape without calling it a dialog: see whether that did something
+    const url = location.href, pts = [[.5, .5], [.5, .3], [.3, .5], [.7, .5], [.5, .7]].map(([x, y]) => at(innerWidth * x, innerHeight * y)), taken = !send('esc'), first = Date.now() - escAt > 1500;
+    if (taken && first) { escAt = Date.now(); return; }
+    setTimeout(() => { if (location.href !== url || pts.filter((e) => e && (!e.isConnected || !shown(e))).length >= 3) { hideRing(); spot = null; } else leave(); }, 200);
     function leave() {
       unfill(); hideRing(); spot = null;
-      const now = Date.now(), quick = now - backAt < 1500; backAt = now;
-      tell({ g: 'back', can: !quick && (window.navigation ? navigation.canGoBack : history.length > 1), href: location.href });
+      tell({ g: 'back', can: window.navigation ? navigation.canGoBack : history.length > 1, href: location.href });
     }
   }
   function key(k, c) {
@@ -454,10 +465,16 @@
 
   // ---- the film over the whole screen ----------------------------------------------------------------------------
   const FILL = `[data-glass-fill]{position:fixed!important;inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;transform:none!important;z-index:2147483646!important;background:#000!important}
-    [data-glass-fill] video,video[data-glass-fill]{width:100%!important;height:100%!important;left:0!important;top:0!important;max-width:none!important;max-height:none!important;object-fit:contain!important;transform:none!important}
+    [data-glass-in]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;contain:none!important;clip-path:none!important}
+    video[data-glass-in],video[data-glass-fill]{object-fit:contain!important}
     [data-glass-up]{transform:none!important;filter:none!important;perspective:none!important;contain:none!important;will-change:auto!important;clip-path:none!important;backdrop-filter:none!important;container-type:normal!important;content-visibility:visible!important;z-index:2147483646!important;overflow:visible!important}
     html.glass-filled,html.glass-filled body{overflow:hidden!important}`;
-  let fillSheet = null, filled = null;
+  let fillSheet = null, filled = null, marked = [], picture = null, fillAt = 0;
+  function mark(el, as) {
+    el.setAttribute(as, ''); marked.push(el);
+    const r = el.getRootNode(); // a player inside a web component needs the rules in there too
+    try { if (!r.adoptedStyleSheets.includes(fillSheet)) r.adoptedStyleSheets = [...r.adoptedStyleSheets, fillSheet]; } catch (e) { /* not a tree that takes them */ }
+  }
   function fill(el) {
     el = el || film();
     if (!el) return false;
@@ -467,14 +484,15 @@
       return true;
     }
     if (!fillSheet) { fillSheet = new CSSStyleSheet(); fillSheet.replaceSync(FILL); }
-    try { document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((s) => s !== fillSheet), fillSheet]; } catch (e) { return false; }
     // widen to the player around the picture (its buttons and subtitles): the biggest box still about the picture's size
     let boxEl = el; const v = el.getBoundingClientRect();
     if (!isFrame(el)) for (let p = up(el); p && p !== document.body && p !== document.documentElement; p = up(p)) { const r = p.getBoundingClientRect(); if (r.width <= v.width * 1.12 && r.height <= v.height * 1.2 && r.height > 20) boxEl = p; else if (r.height > 20) break; }
-    boxEl.setAttribute('data-glass-fill', '');
-    for (let p = up(boxEl); p && p !== document.documentElement; p = up(p)) p.setAttribute('data-glass-up', '');
+    mark(boxEl, 'data-glass-fill');
+    // the picture and every box around it up to the player grow with it: YouTube's has no height of its own
+    for (let p = el; p && p !== boxEl; p = up(p)) mark(p, 'data-glass-in');
+    for (let p = up(boxEl); p && p !== document.documentElement; p = up(p)) mark(p, 'data-glass-up');
     document.documentElement.classList.add('glass-filled');
-    filled = boxEl;
+    filled = boxEl; picture = el; fillAt = Date.now();
     if (!TOP) tellUp({ fill: true });
     media({ a: 'again' });
     setTimeout(() => dispatchEvent(new Event('resize')), 60); // players measure themselves again
@@ -482,8 +500,8 @@
   }
   function unfill() {
     if (!filled) return;
-    filled = null;
-    document.querySelectorAll('[data-glass-fill],[data-glass-up]').forEach((e) => { e.removeAttribute('data-glass-fill'); e.removeAttribute('data-glass-up'); });
+    filled = picture = null;
+    for (const e of marked.splice(0)) for (const a of ['data-glass-fill', 'data-glass-in', 'data-glass-up']) e.removeAttribute(a);
     document.documentElement.classList.remove('glass-filled');
     if (!TOP) tellUp({ fill: false });
     media({ a: 'again' });
@@ -494,7 +512,11 @@
   function autoFill() {
     if (!cfg.fill || cfg.mode === 'tv' || cfg.music || document.hidden) return;
     const v = film();
-    if (filled) { if (!filled.isConnected) unfill(); return; }
+    if (filled) { // the next episode may come with a new player, or a new picture in the same one
+      if (!filled.isConnected) unfill();
+      else if (v && v !== picture && !isFrame(filled) && !v.paused && covers(v) < 0.8 && Date.now() - fillAt > 3000) fill(v);
+      return;
+    }
     if (!v || v.paused || v.muted || v.volume === 0 || !(v.duration > 90 || v.duration === Infinity) || (TOP && covers(v) > 0.86) || covers(v) < 0.12) return;
     const src = v.currentSrc || 'x';
     if (autoDone.get(v) === src || v.currentTime < 0.5 || document.fullscreenElement) return;

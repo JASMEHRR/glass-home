@@ -72,7 +72,7 @@
     }
     if (/^(skip|press skip)( (the|this))?( (intro|introduction|recap|credits|opening|ending|ads?|advert|preview))?$/.test(t) && t !== 'skip') return lap({ t: 'media', a: 'skip' }, 'Skipping.');
     if (/^(play |go to )?(the )?next (episode|one|video)$/.test(t)) return { say: 'Next.', act: { type: 'media', action: 'next' } };
-    if (/^(turn |switch )?(the )?(subtitles?|captions?|cc)( (on|off))?$|^(turn|switch) (on|off) (the )?(subtitles?|captions?)$/.test(t)) return lap({ t: 'media', a: 'cc' }, 'Subtitles.');
+    if (/^(turn |switch )?(the )?(subtitles?|captions?|cc)( (on|off))?$|^(turn|switch) (on|off) (the )?(subtitles?|captions?)$/.test(t)) return lap(Object.assign({ t: 'media', a: 'cc' }, /\bon\b/.test(t) ? { on: 1 } : /\boff\b/.test(t) ? { on: 0 } : {}), 'Subtitles.');
     if (/^(make it |go )?(full ?screen|big(ger)?)$|^(exit|leave) full ?screen$/.test(t)) return lap({ t: 'media', a: 'fill' }, 'Full screen.');
     if (/^(go )?back$/.test(t)) return lap({ t: 'key', k: 'back' }, '');
     if (/^(close|quit|exit)( (it|this|that|the (tab|app|site|page)))$/.test(t)) return lap({ t: 'tab', a: 'close' }, 'Closed.');

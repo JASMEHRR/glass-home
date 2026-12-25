@@ -99,6 +99,18 @@ await step('fills the screen by itself', async () => {
   await cmd({ t: 'key', k: 'back' }); await sleep(300);
   ok('back makes it small again', (await vid()).w < 700 && (await st()).front === 'watch', await vid());
 });
+await step("a player built like YouTube's", async () => {
+  await W.goto(T.BASE + '/sites/small.html?yt=1'); await sleep(700);
+  await W.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 30; v.play().catch(() => {}); });
+  await until('plays', async () => !(await vid()).p && (await media()) && !(await media()).paused, 9000);
+  await cmd({ t: 'media', a: 'fill' }); await sleep(400);
+  const r = () => W.evaluate(() => { const q = document.querySelector('video').getBoundingClientRect(); return [q.left, q.top, q.width, q.height, document.elementFromPoint(640, 300).id].join(); });
+  ok('its picture fills the screen, seen and not just heard', (await r()) === '0,0,1280,720,v', await r());
+  await cmd({ t: 'media', a: 'pause' }); await until('paused', async () => (await vid()).p); await sleep(400);
+  ok('paused, it stays on the phone', (await media()) !== null && (await media()).paused === true, await media());
+  await cmd({ t: 'media', a: 'fill' }); await sleep(300);
+  ok('small again, exactly as it was', /,640,360,/.test(await r()) && !(await W.evaluate(() => document.querySelector('[data-glass-fill],[data-glass-in],[data-glass-up]'))), await r());
+});
 await step('leaving and coming back', async () => {
   await cmd({ t: 'key', k: 'home' });
   await until('home in front', async () => (await st()).front === 'home');

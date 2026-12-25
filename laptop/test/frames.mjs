@@ -5,8 +5,7 @@ const { ok, step, until, sleep } = T;
 await T.start();
 const L = await T.laptop(), H = L.page;
 await H.goto(T.BASE + '/tv/home/');
-await until('hello', () => H.evaluate(() => GH.ext.on), 5000);
-await H.keyboard.press('Enter');
+await T.begin(H);
 const cmd = (c) => H.evaluate((c) => window.UI.cmd(c), c), st = () => H.evaluate(() => window.Laptop.state()), media = async () => (await st()).media;
 const open = async (url, id) => { const wait = L.ctx.waitForEvent('page', { timeout: 6000 }).catch(() => null); await H.evaluate(([url, id]) => GH.openRaw({ id, label: id, url, mode: id === 'tvkeys' ? 'tv' : 'web' }), [url, id]); const p = await wait; await until('in front', async () => (await st()).front === 'watch' && (await st()).app === id); await sleep(900); return p; };
 

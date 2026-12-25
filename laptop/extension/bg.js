@@ -37,7 +37,7 @@ function toHome(m) { if (S.home) quiet(chrome.tabs.sendMessage(S.home, { g: 'ext
 async function tellHome(extra) {
   await load();
   const w = S.watch[S.cur], full = S.home ? await quiet(chrome.tabs.get(S.home).then((t) => chrome.windows.get(t.windowId))) : null;
-  toHome({ m: 'state', front: S.front, app: w ? w.id : '', label: w ? w.label : '', media: playing(), field: S.front === 'watch' ? S.field : null,
+  toHome({ m: 'state', front: S.front, app: w ? w.id : '', label: w ? w.label : '', mode: w ? w.mode : '', media: playing(), field: S.front === 'watch' ? S.field : null,
     tabs: Object.keys(S.watch).map((id) => ({ id: +id, app: S.watch[id].id, label: S.watch[id].label, on: +id === S.cur })), full: !!full && full.state === 'fullscreen', ...extra });
 }
 
@@ -112,7 +112,7 @@ async function open(a) {
 /** YouTube's TV pages open only for a TV: this one tab says it is one. */
 async function ua(tabId, url) {
   const id = UA_RULE + (tabId % 100000), tv = /^https:\/\/www\.youtube\.com\/tv/.test(url);
-  await quiet(chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id], addRules: tv ? [{ id, priority: 1, condition: { tabIds: [tabId], requestDomains: ['youtube.com'] },
+  await quiet(chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id], addRules: tv ? [{ id, priority: 1, condition: { tabIds: [tabId], requestDomains: ['youtube.com'], resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'script', 'other'] },
     action: { type: 'modifyHeaders', requestHeaders: [{ header: 'user-agent', operation: 'set', value: TV_UA }, ...['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform', 'sec-ch-ua-full-version-list'].map((h) => ({ header: h, operation: 'remove' }))] } }] : [] }));
 }
 async function inject(tabId, frameId) {
@@ -192,6 +192,7 @@ async function command(c) {
   if (c.t === 'ptr' && c.a === 'real') { const at = await send(id, { t: 'where' }, 0); if (at) realClick(id, at.x, at.y); return; }
   if (c.t === 'media' && c.a !== 'fill') {
     const p = S.front === 'home' ? playing() : null, t = p ? p.tab : id, b = best(t); // from Home: what is still playing
+    if (p && p.paused && !(S.watch[t] || {}).music && /^(play|toggle|retry)$/.test(c.a)) { await command({ t: 'tab', a: 'focus', id: t }); c = { t: 'media', a: 'play' }; } // a film comes back on screen
     return send(t, c, b ? b.frame : 0);
   }
   return send(id, c, 0);
@@ -253,7 +254,7 @@ async function fromPage(m, sender) {
     return true;
   }
   if (m.m === 'open') return open(m.app);
-  if (m.m === 'home') { await goHome(false); return true; }
+  if (m.m === 'home') { await goHome(true); return true; }
   if (m.m === 'cmd') { await command(m.c); return true; }
   if (m.m === 'panel') { if (S.cur) send(S.cur, { t: 'panel', kind: m.kind, text: m.text }, 0); return true; }
   if (m.m === 'tv') { await toTv(sender.tab.windowId); tellHome(); return true; }
@@ -281,7 +282,10 @@ async function fromTab(m, sender) {
   else if (m.g === 'back') {
     const t = await quiet(chrome.tabs.get(id));
     // back to where the app opened, then home; a page with nowhere to go back to is home too
-    if (m.can && t && t.url !== w.url) await quiet(chrome.tabs.goBack(id)); else goHome(true);
+    // (or one that sends you straight back to itself)
+    const stuck = w.backUrl === m.href && Date.now() - (w.backAt || 0) < 4000;
+    w.backUrl = m.href; w.backAt = Date.now(); save();
+    if (m.can && t && t.url !== w.url && !stuck) await quiet(chrome.tabs.goBack(id)); else goHome(true);
   }
   return null;
 }

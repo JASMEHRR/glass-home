@@ -9,22 +9,24 @@
   var vol = +(prefs().volume || 100), muted = false, isOff = false, phones = 0, plain = null;
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function player() { return (window.GHScreens || {}).player; }
-  function playerOn() { return kit && kit.top() === 'player' && player().playing(); }
   function watching() { return Ext.on && Ext.front === 'watch'; }
+  function playerOn() { return kit && !watching() && kit.top() === 'player' && player().playing(); }
   function isFull() { return Ext.on && Ext.full || !!document.fullscreenElement || (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2); }
 
   // ---- state for the phone ---------------------------------------------------------------------------------
   function mediaNow() {
-    var m = Ext.media || L.playerMedia();
+    var m = L.nowMedia();
     if (!m) return null;
-    return { title: m.title || '', artist: m.artist || '', app: m.app || '', t: m.t || 0, d: m.d || 0, live: !!m.live, behind: m.behind || 0, paused: !!m.paused, rate: m.rate || 1, cc: !!m.cc,
+    return { at: m.at || Date.now(), title: m.title || '', artist: m.artist || '', app: m.app || '', t: m.t || 0, d: m.d || 0, live: !!m.live, behind: m.behind || 0, paused: !!m.paused, rate: m.rate || 1, cc: !!m.cc,
       skip: m.skip || '', next: !!m.next, prev: !!m.prev, video: m.video !== false, art: /^https:/.test(m.art || '') ? m.art : '', filled: !!m.filled, big: !!m.big };
   }
   L.state = function () {
-    return { ext: Ext.on, extV: Ext.version || '', front: watching() ? 'watch' : kit ? kit.top() : 'home', app: watching() ? Ext.label : '', media: mediaNow(), vol: vol, muted: muted, off: isOff,
+    return { now: Date.now(), ext: Ext.on, extV: Ext.version || '', front: watching() ? 'watch' : kit ? kit.top() : 'home', app: watching() ? Ext.label : '', appId: watching() ? Ext.app : '', mode: watching() ? Ext.mode || 'web' : '', media: mediaNow(), vol: vol, muted: muted, off: isOff,
       tabs: Ext.tabs || [], field: watching() ? Ext.field || null : null, tvOut: Ext.display && Ext.display.tv ? Ext.display.name + ' ' + Ext.display.w + 'x' + Ext.display.h : '', full: isFull(),
-      hidden: GH.allApps().filter(function (a) { return a.hidden; }).map(function (a) { return a.id; }) };
+      set: { fill: fillPref, autoTv: autoTv, voice: prefs().voice !== 'off' }, hidden: GH.allApps().filter(function (a) { return a.hidden; }).map(function (a) { return a.id; }) };
   };
+  /** The parts that hardly ever change: sent with the full state only (app.js, every minute and on changes). */
+  L.more = function () { return { all: GH.allApps().map(function (a) { return { id: a.id, label: a.label }; }) }; };
   // The direct link gets every change at once. Firestore gets the ones worth writing down: what is playing, not
   // each second of it (the phone counts those itself).
   var wrote = '', wroteAt = 0, writeT = 0;
@@ -150,7 +152,8 @@
     if (kit.top() === 'settings') kit.S.settings.render();
   }
 
-  /** A link sent from the phone: YouTube addresses open in its TV version, everything else as it is. */
+  /** A link sent from the phone. A YouTube video opens on YouTube's normal page, made full screen: its TV version
+      asks who is watching first and then forgets the link. */
   function youtubeId(url) {
     var u; try { u = new URL(url); } catch (e) { return null; }
     var h = u.hostname.replace(/^(www|m|music)\./, ''), id = '';
@@ -164,7 +167,7 @@
     var m = text.match(/https?:\/\/[^\s"'<>]+/i) || (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text.trim()) ? ['https://' + text.trim()] : null);
     if (!m) { kit.toast('That was not a link'); return; }
     var y = youtubeId(m[0]);
-    if (y && Ext.on) { GH.openRaw({ id: 'org.smarttube.stable', label: 'YouTube', mode: 'tv', go: 1, url: 'https://www.youtube.com/tv#/watch?v=' + y.id + (y.t ? '&t=' + y.t : '') }); return; }
+    if (y && Ext.on) { GH.openRaw({ id: 'youtube.video', label: 'YouTube', mode: 'web', go: 1, url: 'https://www.youtube.com/watch?v=' + y.id + (y.t ? '&t=' + y.t + 's' : '') }); return; }
     try { GH.openUrl(m[0]); } catch (e) { kit.toast('Could not open that link'); }
   }
   /** Without the add-on: what Glass Home can play by itself. */
@@ -181,6 +184,10 @@
   };
   function closePlain() { try { plain.close(); } catch (e) { /* closed already */ } plain = null; }
   L.playerMedia = function () { return player() ? player().state() : null; };
+  /** What the phone's buttons are about: the picture in front, else what still plays in a tab. */
+  L.nowMedia = function () { return playerOn() ? L.playerMedia() : Ext.media || L.playerMedia(); };
+  /** A site is about to cover Glass Home: its own player must not go on behind it. */
+  L.leaving = function () { if (playerOn()) player().media({ a: 'pause' }); };
   L.changed = tellPhone;
   L.full = function () {
     if (Ext.on) { GH.toExt({ m: 'full' }); return; }
@@ -189,10 +196,13 @@
   };
 
   // ---- the phone link -----------------------------------------------------------------------------------------------------------
+  /** Anything but the power button also lights a black screen up again. */
+  function fromPhone(c) { if (isOff && c.t !== 'rtc' && c.t !== 'key' && c.t !== 'setting') L.off(false); window.UI.cmd(c); }
   L.link = function (o) {
     opts = o; o.app = 'gh-tv'; // its own sign-in: Ascend in this browser stays signed in as you
+    o.onCmd = fromPhone;
     if (!host && window.Link) {
-      host = Link.host({ reply: function (a) { a.at = Date.now(); Relay.push({ rtc: a }); }, onCmd: function (c) { window.UI.cmd(c); }, hello: function () { return Object.assign({}, full, L.state()); },
+      host = Link.host({ reply: function (a) { a.at = Date.now(); Relay.push({ rtc: a }); }, onCmd: fromPhone, hello: function () { return Object.assign({}, full, L.state()); },
         onUp: function (n) { phones = n; paintStart(); if (kit.top() === 'command') kit.S.command.render(); } });
       Relay.onPush = function (s) { if (!s.rtc) { Object.assign(full, s); if (!L.quiet) host.state(s); } };
     }
@@ -211,7 +221,7 @@
 
   // ---- start panel --------------------------------------------------------------------------------------------------------------------
   // Chrome wants one click or key before a page may fill the screen and make sound, so it starts with a button.
-  var started = false;
+  var started = false, selfAt = 0;
   function paintStart() {
     if (!$('lapStart')) return;
     var pair = window.Relay && Relay.state === 'pair', on = window.Relay && Relay.state === 'paired';
@@ -226,7 +236,7 @@
   }
   function begin(quietly) {
     if (started) return;
-    started = true;
+    started = true; if (quietly) selfAt = Date.now();
     $('lapStart').classList.remove('on');
     awake();
     if (!quietly && !isFull()) { if (Ext.on) GH.toExt({ m: 'tv' }); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(function () { /* stays in the window */ }); }
@@ -300,6 +310,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (isOff) { e.stopImmediatePropagation(); e.preventDefault(); L.off(false); return; }
+      if (Date.now() - selfAt < 1200) { e.stopImmediatePropagation(); e.preventDefault(); return; } // it just started by itself: this key was meant for Start
       if (!started) { if (e.key === 'Tab' || /^(Shift|Control|Alt|Meta|F\d+|Escape)$/.test(e.key)) return; e.stopImmediatePropagation(); e.preventDefault(); begin(); return; }
       if (e.key === 'f' || e.key === 'F') { e.stopImmediatePropagation(); L.full(); }
     }, true);

@@ -193,7 +193,7 @@
     var r = rows();
     P.idx = Math.max(0, Math.min(P.idx, r.length - 1));
     $('plList').innerHTML = r.map(function (x, i) { return '<div class="opt' + (i === P.idx ? ' focus' : '') + '"><span><b>' + esc(x.b) + '</b>' + (x.s ? '<small>' + esc(x.s) + '</small>' : '') + '</span></div>'; }).join('');
-    $('plHint').textContent = P.items.length ? P.items.length + (P.items.length === 1 ? ' video' : ' videos') : 'Or drop a video on this window. From the phone, Watch, paste a YouTube link.';
+    $('plHint').textContent = P.items.length ? P.items.length + (P.items.length === 1 ? ' video' : ' videos') : 'Or drop a video on this window. On the phone, Apps takes a YouTube link.';
     var f = $('plList').querySelector('.focus');
     $('plList').style.transform = 'translateY(' + -Math.max(0, f ? f.offsetTop + f.offsetHeight - 560 : 0) + 'px)';
   };
